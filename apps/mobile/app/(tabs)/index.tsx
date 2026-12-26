@@ -57,6 +57,11 @@ export default function HomeScreen() {
     });
   }, [weather, wearLogs, outfits]);
 
+  const firstName =
+    (profile?.firstName || profile?.displayName || '').trim().split(/\s+/)[0] || '';
+  const greetingLabel =
+    firstName && firstName.toLowerCase() !== 'invitada' ? `Hola, ${firstName}` : 'Hola';
+
   const handleSelectMood = (m: string) => {
     applyMood(m);
     setChoreographyKey((k) => k + 1);
@@ -99,6 +104,16 @@ export default function HomeScreen() {
               <View style={styles.dot} />
             </Pressable>
           </View>
+        </View>
+
+        {/* Subtle Personalized Greeting */}
+        <View style={styles.greetingRow}>
+          <Text style={styles.greetingText}>{greetingLabel}</Text>
+          {profile?.isGuest && (
+            <Pressable style={styles.loginHint} onPress={() => router.push('/auth')}>
+              <Text style={styles.loginHintText}>Iniciar sesión ›</Text>
+            </Pressable>
+          )}
         </View>
 
         {/* Occasion / Mood Selector Strip */}
@@ -255,6 +270,29 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute', top: 6, right: 6, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accentPrimary, borderWidth: 1.5, borderColor: colors.bgCanvas },
 
   moodStrip: { paddingHorizontal: 16, paddingVertical: 8, gap: 7 },
+  greetingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 2,
+  },
+  greetingText: {
+    fontFamily: fonts.editorial,
+    fontSize: 21,
+    color: colors.textPrimary,
+  },
+  loginHint: {
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: radii.pill,
+  },
+  loginHintText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 11.5,
+    color: colors.accentPrimaryHover,
+  },
   moodPill: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: radii.pill, backgroundColor: colors.bgSurface },
   moodPillActive: { backgroundColor: colors.textPrimary },
   moodText: { fontFamily: fonts.uiSemiBold, fontSize: 12.5, color: colors.textSecondary },

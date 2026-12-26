@@ -32,7 +32,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
         storage: Platform.OS === 'web' ? webSafeStorage : AsyncStorage,
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: false,
+        detectSessionInUrl: Platform.OS === 'web',
       },
     })
   : null;

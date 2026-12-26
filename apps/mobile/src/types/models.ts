@@ -116,6 +116,8 @@ export interface Profile {
   id: string;
   anonId?: string;
   displayName: string;
+  firstName?: string;
+  lastName?: string;
   email?: string | null;
   archetype: string;
   city: CityPreset;

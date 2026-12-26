@@ -52,7 +52,8 @@ interface AppContextValue {
   clearStatusMessage: () => void;
   showMessage: (msg: string) => void;
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
-  signUp: (email: string, password: string, name: string) => Promise<{ error?: string }>;
+  signInWithGoogle: () => Promise<{ error?: string }>;
+  signUp: (email: string, password: string, firstName: string, lastName?: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
   continueAsGuest: () => Promise<void>;
   completeOnboarding: (archetype: string, extra?: Partial<OnboardingAnswers>) => Promise<void>;
@@ -168,30 +169,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, [statusMessage]);
 
-  const loadSupabaseDataForUser = useCallback(async (userId: string, email?: string | null) => {
-    if (!supabase) return;
+  const loadSupabaseDataForUser = useCallback(
+    async (userId: string, email?: string | null, metadata?: Record<string, any> | null) => {
+      if (!supabase) return;
 
-    const { data: profRow } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
+      const { data: profRow } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle();
 
-    const loadedProfile: Profile = {
-      id: userId,
-      email: email ?? null,
-      displayName: profRow?.display_name ?? email?.split('@')[0] ?? 'Sofía',
-      archetype: profRow?.archetype ?? 'Casual Chic',
-      city: {
-        name: profRow?.city_name ?? 'Bogotá',
-        lat: Number(profRow?.city_lat ?? 4.711),
-        lon: Number(profRow?.city_lon ?? -74.0721),
-      },
-      onboardingCompleted: Boolean(profRow?.onboarding_completed),
-      reminderEnabled: Boolean(profRow?.reminder_enabled ?? true),
-      isGuest: false,
-    };
-    setProfile(loadedProfile);
+      const metaFirst = String(metadata?.first_name ?? metadata?.given_name ?? '').trim();
+      const metaLast = String(metadata?.last_name ?? metadata?.family_name ?? '').trim();
+      const metaFull = String(metadata?.full_name ?? metadata?.name ?? '').trim();
+
+      const firstName =
+        String(profRow?.first_name ?? '').trim() ||
+        metaFirst ||
+        (metaFull ? metaFull.split(/\s+/)[0] : '') ||
+        String(profRow?.display_name ?? '').trim().split(/\s+/)[0] ||
+        (email ? email.split('@')[0] : 'Invitada');
+
+      const lastName = String(profRow?.last_name ?? '').trim() || metaLast || undefined;
+      const displayName =
+        String(profRow?.display_name ?? '').trim() ||
+        metaFull ||
+        [firstName, lastName].filter(Boolean).join(' ') ||
+        firstName;
+
+      const loadedProfile: Profile = {
+        id: userId,
+        email: email ?? null,
+        displayName,
+        firstName,
+        lastName,
+        archetype: profRow?.archetype ?? 'Casual Chic',
+        country: profRow?.country ?? undefined,
+        occupation: profRow?.occupation ?? undefined,
+        dressCode: profRow?.dress_code ?? undefined,
+        contextTags: Array.isArray(profRow?.context_tags) ? profRow.context_tags : undefined,
+        referralSource: profRow?.referral_source ?? undefined,
+        city: {
+          name: profRow?.city_name ?? 'Quito',
+          lat: Number(profRow?.city_lat ?? -0.1807),
+          lon: Number(profRow?.city_lon ?? -78.4678),
+        },
+        onboardingCompleted: Boolean(profRow?.onboarding_completed),
+        reminderEnabled: Boolean(profRow?.reminder_enabled ?? true),
+        isGuest: false,
+      };
+      setProfile(loadedProfile);
 
     const { data: gRows } = await supabase
       .from('garments')
@@ -277,7 +304,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (supabase) {
           const { data } = await supabase.auth.getSession();
           if (data.session?.user && mounted) {
-            await loadSupabaseDataForUser(data.session.user.id, data.session.user.email);
+            await loadSupabaseDataForUser(
+              data.session.user.id,
+              data.session.user.email,
+              data.session.user.user_metadata
+            );
             if (mounted) setReady(true);
             return;
           }
@@ -303,10 +334,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const w = await fetchWeather(saved.profile.city);
           if (mounted) setWeather(w);
         } else if (mounted) {
-          // Friendly first-launch guest profile ready to go straight to Avatar-First Home
+          // Friendly first-launch guest profile ready to explore immediately
           const defaultProfile: Profile = {
             id: 'local-guest',
-            displayName: 'Sofía',
+            displayName: 'Invitada',
+            firstName: 'Invitada',
             archetype: 'Casual Chic',
             city: CITY_PRESETS[0],
             onboardingCompleted: false,
@@ -366,27 +398,96 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setWeather(w);
   }, [profile]);
 
+  // Listen for OAuth redirects (Google) and auth state transitions
+  useEffect(() => {
+    if (!supabase) return;
+    const { data: sub } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_IN' && session?.user) {
+        await loadSupabaseDataForUser(
+          session.user.id,
+          session.user.email,
+          session.user.user_metadata
+        );
+        const first = String(
+          session.user.user_metadata?.given_name ??
+            session.user.user_metadata?.first_name ??
+            session.user.user_metadata?.full_name ??
+            ''
+        )
+          .trim()
+          .split(/\s+/)[0];
+        if (first) showMessage(`Hola, ${first} ✨`);
+      }
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, [loadSupabaseDataForUser, showMessage]);
+
   const signIn = useCallback(async (email: string, password: string) => {
-    if (!supabase) return { error: 'Supabase aún no está configurado en .env.' };
+    if (!supabase) return { error: 'Conecta tus claves de Supabase en Vercel para iniciar sesión.' };
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { error: error.message };
     if (data.user) {
-      await loadSupabaseDataForUser(data.user.id, data.user.email);
+      await loadSupabaseDataForUser(data.user.id, data.user.email, data.user.user_metadata);
       void trackEvent('signin_completed', {}, data.user.id);
-      showMessage('Sesión iniciada');
+      const first = String(data.user.user_metadata?.first_name ?? data.user.user_metadata?.given_name ?? '').trim();
+      showMessage(first ? `Hola, ${first} ✨` : 'Sesión iniciada');
     }
     return {};
   }, [loadSupabaseDataForUser, showMessage]);
 
-  const signUp = useCallback(async (email: string, password: string, name: string) => {
-    if (!supabase) return { error: 'Supabase aún no está configurado en .env.' };
-    const { data, error } = await supabase.auth.signUp({ email, password });
+  const signInWithGoogle = useCallback(async () => {
+    if (!supabase) {
+      return { error: 'Conecta tus claves de Supabase en Vercel para activar Google.' };
+    }
+    const redirectTo =
+      Platform.OS === 'web' && typeof window !== 'undefined'
+        ? window.location.origin
+        : 'mefly://auth';
+    void trackEvent('oauth_google_started', { platform: Platform.OS });
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo },
+    });
+    if (error) return { error: error.message };
+    return {};
+  }, []);
+
+  const signUp = useCallback(async (email: string, password: string, firstName: string, lastName = '') => {
+    if (!supabase) return { error: 'Conecta tus claves de Supabase en Vercel para crear tu cuenta.' };
+    const cleanFirst = firstName.trim();
+    const cleanLast = lastName.trim();
+    const fullName = [cleanFirst, cleanLast].filter(Boolean).join(' ') || 'Invitada';
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          first_name: cleanFirst,
+          last_name: cleanLast,
+          full_name: fullName,
+        },
+      },
+    });
     if (error) return { error: error.message };
     if (data.user && data.session) {
-      await supabase.from('profiles').update({ display_name: name || 'Sofía' }).eq('id', data.user.id);
-      await loadSupabaseDataForUser(data.user.id, data.user.email);
+      await supabase
+        .from('profiles')
+        .update({ display_name: fullName })
+        .eq('id', data.user.id);
+      void supabase
+        .from('profiles')
+        .update({ first_name: cleanFirst || null, last_name: cleanLast || null })
+        .eq('id', data.user.id)
+        .then(() => {}, () => {});
+      await loadSupabaseDataForUser(data.user.id, data.user.email, {
+        first_name: cleanFirst,
+        last_name: cleanLast,
+        full_name: fullName,
+      });
       void trackEvent('signup_completed', {}, data.user.id);
-      showMessage('Cuenta creada · ¡Bienvenida!');
+      showMessage(`Hola, ${cleanFirst || 'bienvenida'} ✨`);
     } else {
       void trackEvent('signup_completed', { pending_email_confirm: true }, data.user?.id ?? null);
       showMessage('Revisa tu correo para confirmar tu cuenta');
@@ -1062,6 +1163,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearStatusMessage,
     showMessage,
     signIn,
+    signInWithGoogle,
     signUp,
     signOut,
     continueAsGuest,
@@ -1085,7 +1187,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshWeather,
   }), [
     ready, profile, garments, outfits, wearLogs, loggedDays, equipped, lockedSlots, mood, weather, statusMessage,
-    clearStatusMessage, showMessage, signIn, signUp, signOut, continueAsGuest, completeOnboarding,
+    clearStatusMessage, showMessage, signIn, signInWithGoogle, signUp, signOut, continueAsGuest, completeOnboarding,
     applyMood, stepLane, equipGarment, toggleAccessory, toggleLock, shuffleRecommendation,
     saveTodayOutfit, toggleFavoriteOutfit, tryOutfitOnAvatar, assignOutfitToDay, toggleDayLogged,
     addGarmentsFromPhoto, deleteGarment, toggleFavoriteGarment, updateCity, toggleReminder, refreshWeather,

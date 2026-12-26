@@ -13,6 +13,10 @@ export default function ProfileScreen() {
     ? findCountryByName(profile.country)
     : findCountryByCity(profile?.city.name);
 
+  const firstName =
+    (profile?.firstName || profile?.displayName || '').trim().split(/\s+/)[0] || 'Invitada';
+  const greeting = firstName.toLowerCase() === 'invitada' ? 'Hola' : `Hola, ${firstName}`;
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -27,9 +31,12 @@ export default function ProfileScreen() {
 
         <View style={styles.heroCard}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarInitial}>{(profile?.displayName || 'S').slice(0, 1).toUpperCase()}</Text>
+            <Text style={styles.avatarInitial}>{firstName.slice(0, 1).toUpperCase()}</Text>
           </View>
-          <Text style={styles.userName}>{profile?.displayName || 'Sofía'}</Text>
+          <Text style={styles.userName}>{greeting}</Text>
+          {!profile?.isGuest && profile?.email ? (
+            <Text style={styles.userEmail}>{profile.email}</Text>
+          ) : null}
           <Text style={styles.userArch}>
             {`Arquetipo: ${profile?.archetype || 'Casual Chic'}${profile?.country ? ` · ${profile.country}` : ''}`}
           </Text>
@@ -76,7 +83,11 @@ export default function ProfileScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cityRow}>
           {activeCountry.cities.map((city) => {
             const active = profile?.city.name === city.name;
-            return (
+            const firstName =
+    (profile?.firstName || profile?.displayName || '').trim().split(/\s+/)[0] || 'Invitada';
+  const greeting = firstName.toLowerCase() === 'invitada' ? 'Hola' : `Hola, ${firstName}`;
+
+  return (
               <Pressable key={city.name} style={[styles.cityChip, active && styles.cityChipActive]} onPress={() => updateCity(city)}>
                 <Text style={[styles.cityText, active && styles.cityTextActive]}>{city.name}</Text>
               </Pressable>
@@ -128,6 +139,7 @@ const styles = StyleSheet.create({
   avatar: { width: 68, height: 68, borderRadius: 34, backgroundColor: colors.accentSoft, borderWidth: 1.5, borderColor: colors.borderSubtle, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   avatarInitial: { fontFamily: fonts.editorial, fontSize: 26, color: colors.textPrimary },
   userName: { fontFamily: fonts.editorial, fontSize: 24, color: colors.textPrimary },
+  userEmail: { fontFamily: fonts.ui, fontSize: 12, color: colors.textSecondary, marginTop: 1 },
   userArch: { fontFamily: fonts.uiMedium, fontSize: 12.5, color: colors.textSecondary, marginTop: 2 },
   metaPills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 10 },
   metaPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill, backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.borderSubtle },
