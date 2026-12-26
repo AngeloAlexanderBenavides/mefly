@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -52,7 +52,15 @@ function RootNavigator() {
       </Stack>
 
       {statusMessage ? (
-        <View style={styles.toast} pointerEvents="none">
+        <View
+          style={[
+            styles.toast,
+            Platform.OS === 'web'
+              ? ({ bottom: 'calc(98px + env(safe-area-inset-bottom, 0px))' } as unknown as ViewStyle)
+              : undefined,
+          ]}
+          pointerEvents="none"
+        >
           <Text style={styles.toastText}>{statusMessage}</Text>
         </View>
       ) : null}
@@ -61,6 +69,7 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  const { width } = useWindowDimensions();
   const [fontsLoaded] = useFonts({
     PlayfairDisplay_600SemiBold,
     PlayfairDisplay_700Bold,
@@ -120,13 +129,26 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 
-  // Present the mobile-first app inside a refined iPhone-proportion frame on desktop browsers
+  // Present the mobile-first app inside a refined iPhone frame ONLY on desktop browsers.
+  // On real phones (including iPhone 13 Pro Max 428px, Dynamic Island, SE, Android),
+  // render edge-to-edge full-bleed with iOS safe-area insets.
   if (Platform.OS === 'web') {
-    return (
-      <View style={styles.webBackdrop}>
-        <View style={styles.webPhoneFrame}>{content}</View>
-      </View>
-    );
+    const isDesktopWeb = width >= 520;
+    if (isDesktopWeb) {
+      return (
+        <View style={styles.webBackdrop}>
+          <View style={styles.webPhoneFrame}>{content}</View>
+        </View>
+      );
+    }
+
+    const mobileSafeInsets = {
+      paddingTop: 'env(safe-area-inset-top, 0px)',
+      paddingLeft: 'env(safe-area-inset-left, 0px)',
+      paddingRight: 'env(safe-area-inset-right, 0px)',
+    } as unknown as ViewStyle;
+
+    return <View style={[styles.mobileWebRoot, mobileSafeInsets]}>{content}</View>;
   }
 
   return content;
@@ -153,6 +175,13 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 36,
     shadowOffset: { width: 0, height: 18 },
+  },
+  mobileWebRoot: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: colors.bgCanvas,
+    overflow: 'hidden',
   },
   root: {
     flex: 1,

@@ -112,11 +112,18 @@ export function FloatingCapsuleNav({ state, navigation }: FloatingCapsuleNavProp
         } as unknown as ViewStyle)
       : undefined;
 
+  const webBottomStyle =
+    Platform.OS === 'web'
+      ? ({
+          bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))',
+        } as unknown as ViewStyle)
+      : { bottom: Math.max(14, insets.bottom + 4) };
+
   return (
     <View
       style={[
         styles.capsule,
-        { bottom: Math.max(14, insets.bottom + 4) },
+        webBottomStyle,
         webBlurStyle,
       ]}
       accessibilityRole="tablist"
