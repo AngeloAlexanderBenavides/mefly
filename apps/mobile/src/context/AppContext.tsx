@@ -68,6 +68,7 @@ interface AppContextValue {
     options?: { equipImmediately?: boolean }
   ) => Promise<number>;
   deleteGarment: (id: string) => Promise<void>;
+  toggleFavoriteGarment: (id: string) => void;
   updateCity: (city: CityPreset) => Promise<void>;
   toggleReminder: () => Promise<void>;
   refreshWeather: () => Promise<void>;
@@ -859,6 +860,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showMessage('Prenda eliminada');
   }, [profile, showMessage]);
 
+  const toggleFavoriteGarment = useCallback((id: string) => {
+    let targetName = '';
+    let nextFav = false;
+    setGarments((prev) =>
+      prev.map((g) => {
+        if (g.id !== id) return g;
+        targetName = g.name;
+        nextFav = !g.isFavorite;
+        return { ...g, isFavorite: nextFav };
+      })
+    );
+    if (targetName) {
+      showMessage(nextFav ? `${targetName} en favoritos ♥` : 'Quitado de favoritos');
+    }
+  }, [showMessage]);
+
   const updateCity = useCallback(async (city: CityPreset) => {
     if (profile) {
       setProfile({ ...profile, city });
@@ -915,6 +932,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     assignOutfitToDay,
     addGarmentsFromPhoto,
     deleteGarment,
+    toggleFavoriteGarment,
     updateCity,
     toggleReminder,
     refreshWeather,
@@ -923,7 +941,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearStatusMessage, showMessage, signIn, signUp, signOut, continueAsGuest, completeOnboarding,
     applyMood, stepLane, equipGarment, toggleAccessory, toggleLock, shuffleRecommendation,
     saveTodayOutfit, toggleFavoriteOutfit, tryOutfitOnAvatar, assignOutfitToDay,
-    addGarmentsFromPhoto, deleteGarment, updateCity, toggleReminder, refreshWeather,
+    addGarmentsFromPhoto, deleteGarment, toggleFavoriteGarment, updateCity, toggleReminder, refreshWeather,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

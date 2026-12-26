@@ -24,6 +24,7 @@ export interface Garment {
   warmthLevel: number;
   styleTags: string[];
   wearCount: number;
+  isFavorite?: boolean;
   imageUrl?: string | null;
   storagePath?: string | null;
   sourcePhotoId?: string | null;

@@ -1,145 +1,209 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  LayoutChangeEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { GarmentIllustration } from '../../src/components/GarmentIllustration';
+import { GarmentQuickSheet } from '../../src/components/wardrobe/GarmentQuickSheet';
+import { WardrobeGarmentCard } from '../../src/components/wardrobe/WardrobeGarmentCard';
+import {
+  WardrobeFilter,
+  WardrobeHeader,
+} from '../../src/components/wardrobe/WardrobeHeader';
+import { SortMode, WardrobeSortBar } from '../../src/components/wardrobe/WardrobeSortBar';
 import { useApp } from '../../src/context/AppContext';
-import { colors, fonts, radii } from '../../src/theme/tokens';
+import { colors, fonts } from '../../src/theme/tokens';
+import type { Garment } from '../../src/types/models';
 
-const CATEGORIES = ['Todos', 'Tops', 'Abrigos', 'Inferiores', 'Vestidos', 'Calzado', 'Accesorios'] as const;
+const GRID_PADDING = 16;
 
 export default function ClosetScreen() {
   const router = useRouter();
-  const { garments, equipped, equipGarment, deleteGarment } = useApp();
-  const [category, setCategory] = useState<string>('Todos');
+  const { width: windowWidth } = useWindowDimensions();
+  const {
+    garments,
+    equipped,
+    equipGarment,
+    deleteGarment,
+    toggleFavoriteGarment,
+  } = useApp();
+
+  const [activeFilter, setActiveFilter] = useState<WardrobeFilter>('Todos');
   const [query, setQuery] = useState('');
+  const [cols, setCols] = useState<2 | 3>(2);
+  const [sortMode, setSortMode] = useState<SortMode>('recent');
+  const [selectedGarmentId, setSelectedGarmentId] = useState<string | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(windowWidth);
+
+  const equippedIds = useMemo(
+    () => new Set(Object.values(equipped).filter((id): id is string => Boolean(id))),
+    [equipped]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return garments.filter((g) => {
-      const okCat = category === 'Todos' || g.category === category;
-      const okQ =
+    const list = garments.filter((g) => {
+      let okCat = true;
+      if (activeFilter === 'Favoritos ♥') {
+        okCat = Boolean(g.isFavorite);
+      } else if (activeFilter === 'Poco uso') {
+        okCat = g.wearCount <= 2;
+      } else if (activeFilter !== 'Todos') {
+        okCat = g.category === activeFilter;
+      }
+
+      const okQuery =
         !q ||
         g.name.toLowerCase().includes(q) ||
         g.color.toLowerCase().includes(q) ||
         g.category.toLowerCase().includes(q);
-      return okCat && okQ;
-    });
-  }, [garments, category, query]);
 
-  const equippedIds = useMemo(() => new Set(Object.values(equipped).filter(Boolean)), [equipped]);
+      return okCat && okQuery;
+    });
+
+    if (sortMode === 'least') {
+      return [...list].sort((a, b) => a.wearCount - b.wearCount);
+    }
+    if (sortMode === 'most') {
+      return [...list].sort((a, b) => b.wearCount - a.wearCount);
+    }
+    return list;
+  }, [garments, activeFilter, query, sortMode]);
+
+  const selectedGarment: Garment | null = useMemo(
+    () => (selectedGarmentId ? garments.find((g) => g.id === selectedGarmentId) ?? null : null),
+    [garments, selectedGarmentId]
+  );
+
+  const gap = cols === 3 ? 9 : 12;
+  const availableWidth = Math.max(0, containerWidth - GRID_PADDING * 2);
+  const cardWidth = Math.floor((availableWidth - gap * (cols - 1)) / cols);
+
+  const handleCycleSort = () => {
+    setSortMode((prev) => (prev === 'recent' ? 'least' : prev === 'least' ? 'most' : 'recent'));
+  };
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    const nextWidth = e.nativeEvent.layout.width;
+    if (nextWidth > 0 && Math.abs(nextWidth - containerWidth) > 0.5) {
+      setContainerWidth(nextWidth);
+    }
+  };
+
+  const handleEquipAndGo = (garmentId: string) => {
+    equipGarment(garmentId);
+    setSelectedGarmentId(null);
+    router.push('/(tabs)');
+  };
+
+  const handleDeleteFromSheet = async (garmentId: string) => {
+    setSelectedGarmentId(null);
+    await deleteGarment(garmentId);
+  };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.head}>
-          <View>
-            <Text style={styles.overline}>TU COLECCIÓN</Text>
-            <Text style={styles.title}>Mi Armario</Text>
-          </View>
-          <View style={styles.freeBadge}>
-            <Text style={styles.freeText}>Ilimitado gratis</Text>
-          </View>
-        </View>
+    <SafeAreaView style={styles.safe} edges={['top']} onLayout={handleLayout}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={[0]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <WardrobeHeader
+          count={filtered.length}
+          cols={cols}
+          onToggleCols={() => setCols((c) => (c === 2 ? 3 : 2))}
+          query={query}
+          onChangeQuery={setQuery}
+          activeFilter={activeFilter}
+          onSelectFilter={setActiveFilter}
+        />
 
-        <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={17} color={colors.textSecondary} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Buscar blazer, jeans, blanco..."
-            placeholderTextColor={colors.textSecondary}
-            style={styles.searchInput}
+        <View>
+          <WardrobeSortBar
+            activeFilter={activeFilter}
+            sortMode={sortMode}
+            onCycleSort={handleCycleSort}
           />
-        </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {CATEGORIES.map((c) => {
-            const active = category === c;
-            return (
-              <Pressable key={c} style={[styles.chip, active && styles.chipActive]} onPress={() => setCategory(c)}>
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{c}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <View style={styles.grid}>
-          {filtered.map((g) => {
-            const active = equippedIds.has(g.id);
-            return (
-              <Pressable
-                key={g.id}
-                style={[styles.card, active && styles.cardActive]}
-                onPress={() => {
-                  equipGarment(g.id);
-                  router.push('/(tabs)');
-                }}
-              >
-                <View style={[styles.sourceTag, g.source === 'photo' && styles.sourceReal]}>
-                  <Text style={[styles.sourceText, g.source === 'photo' && styles.sourceTextReal]}>
-                    {g.source === 'photo' ? 'Tu foto' : 'Semilla'}
-                  </Text>
-                </View>
-
-                <View style={styles.thumb}>
-                  <GarmentIllustration svgKey={g.svgKey} imageUrl={g.imageUrl} size={86} />
-                </View>
-
-                <View style={styles.metaRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.name} numberOfLines={1}>{g.name}</Text>
-                    <Text style={styles.sub}>{g.color} · {g.wearCount} usos</Text>
-                  </View>
-                  {g.source === 'photo' && (
-                    <Pressable
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        deleteGarment(g.id);
-                      }}
-                      hitSlop={8}
-                    >
-                      <Ionicons name="trash-outline" size={16} color={colors.error} />
-                    </Pressable>
-                  )}
-                </View>
-              </Pressable>
-            );
-          })}
+          {filtered.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyTitle}>No encontramos prendas</Text>
+              <Text style={styles.emptySub}>
+                {activeFilter === 'Favoritos ♥'
+                  ? 'Toca el corazón en cualquier prenda para guardarla aquí.'
+                  : activeFilter === 'Poco uso'
+                    ? '¡Bien! Estás usando todo tu armario.'
+                    : 'Prueba otra búsqueda o cambia el filtro.'}
+              </Text>
+            </View>
+          ) : (
+            <View style={[styles.grid, { gap }]}>
+              {filtered.map((g) => (
+                <WardrobeGarmentCard
+                  key={g.id}
+                  garment={g}
+                  cols={cols}
+                  cardWidth={cardWidth}
+                  isEquipped={equippedIds.has(g.id)}
+                  onPress={() => setSelectedGarmentId(g.id)}
+                  onTryOn={() => handleEquipAndGo(g.id)}
+                  onToggleFavorite={() => toggleFavoriteGarment(g.id)}
+                />
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
+
+      <GarmentQuickSheet
+        garment={selectedGarment}
+        allGarments={garments}
+        isEquipped={selectedGarment ? equippedIds.has(selectedGarment.id) : false}
+        onClose={() => setSelectedGarmentId(null)}
+        onEquip={handleEquipAndGo}
+        onToggleFavorite={toggleFavoriteGarment}
+        onDelete={handleDeleteFromSheet}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgCanvas },
-  scroll: { paddingBottom: 104 },
-  head: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 12, paddingBottom: 12 },
-  overline: { fontFamily: fonts.uiBold, fontSize: 10.5, letterSpacing: 1.4, color: colors.accentPrimaryHover },
-  title: { fontFamily: fonts.editorial, fontSize: 28, color: colors.textPrimary, marginTop: 2 },
-  freeBadge: { backgroundColor: colors.successSoft, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 5 },
-  freeText: { fontFamily: fonts.uiBold, fontSize: 11, color: colors.success },
-
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 18, backgroundColor: colors.surfacePure, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: radii.pill, paddingHorizontal: 14, paddingVertical: 10 },
-  searchInput: { flex: 1, fontFamily: fonts.ui, fontSize: 14, color: colors.textPrimary },
-
-  chips: { paddingHorizontal: 18, paddingVertical: 12, gap: 7 },
-  chip: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: radii.pill, backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.borderSubtle },
-  chipActive: { backgroundColor: colors.accentSoft, borderColor: colors.accentPrimary },
-  chipText: { fontFamily: fonts.uiSemiBold, fontSize: 12, color: colors.textSecondary },
-  chipTextActive: { color: colors.textPrimary },
-
-  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 14, gap: 10 },
-  card: { width: '48.2%', backgroundColor: colors.surfacePure, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: 18, padding: 11, position: 'relative' },
-  cardActive: { borderColor: colors.accentPrimary, backgroundColor: colors.accentCardBg },
-  sourceTag: { position: 'absolute', top: 8, right: 8, backgroundColor: colors.bgSurface, borderRadius: 99, paddingHorizontal: 6, paddingVertical: 2, zIndex: 4 },
-  sourceReal: { backgroundColor: colors.successSoft },
-  sourceText: { fontFamily: fonts.uiBold, fontSize: 9, color: colors.textSecondary, textTransform: 'uppercase' },
-  sourceTextReal: { color: colors.success },
-  thumb: { height: 104, backgroundColor: colors.bgCanvas, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  name: { fontFamily: fonts.uiSemiBold, fontSize: 13, color: colors.textPrimary },
-  sub: { fontFamily: fonts.ui, fontSize: 11, color: colors.textSecondary, marginTop: 1 },
+  safe: {
+    flex: 1,
+    backgroundColor: colors.bgCanvas,
+  },
+  scroll: {
+    paddingBottom: 108,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: GRID_PADDING,
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 54,
+    paddingHorizontal: 28,
+  },
+  emptyTitle: {
+    fontFamily: fonts.editorial,
+    fontSize: 20,
+    color: colors.textPrimary,
+    marginBottom: 6,
+  },
+  emptySub: {
+    fontFamily: fonts.ui,
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
 });
