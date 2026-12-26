@@ -30,6 +30,7 @@ interface LocalSnapshot {
   garments: Garment[];
   outfits: Outfit[];
   wearLogs: Record<string, string>; // yyyy-mm-dd -> outfitId
+  loggedDays?: string[]; // yyyy-mm-dd[] marked as worn
 }
 
 interface AppContextValue {
@@ -38,6 +39,7 @@ interface AppContextValue {
   garments: Garment[];
   outfits: Outfit[];
   wearLogs: Record<string, string>;
+  loggedDays: string[];
   equipped: EquippedMap;
   lockedSlots: Set<string>;
   mood: string;
@@ -62,6 +64,7 @@ interface AppContextValue {
   toggleFavoriteOutfit: (outfitId: string) => Promise<void>;
   tryOutfitOnAvatar: (outfitId: string) => void;
   assignOutfitToDay: (dateIso: string, outfitId: string) => Promise<void>;
+  toggleDayLogged: (dateIso: string, outfitId: string) => Promise<void>;
   addGarmentsFromPhoto: (
     photoUri: string,
     candidates: PhotoCandidate[],
@@ -138,6 +141,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [garments, setGarments] = useState<Garment[]>(STARTER_GARMENTS);
   const [outfits, setOutfits] = useState<Outfit[]>(STARTER_OUTFITS);
   const [wearLogs, setWearLogs] = useState<Record<string, string>>({});
+  const [loggedDays, setLoggedDays] = useState<string[]>([]);
   const [equipped, setEquipped] = useState<EquippedMap>(() =>
     equippedFromKeys(STARTER_GARMENTS, MOOD_EQUIPPED_KEYS['Casual Chic'])
   );
@@ -282,9 +286,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ? saved.garments
             : STARTER_GARMENTS;
           const o = saved.outfits.length ? saved.outfits : STARTER_OUTFITS;
+          const logs = Object.keys(saved.wearLogs ?? {}).length ? saved.wearLogs : buildStarterWearLogs(o.map((x) => x.id));
+          const todayIso = getTodayIso();
+          const initialLogged = Array.isArray(saved.loggedDays)
+            ? saved.loggedDays
+            : Object.keys(logs).filter((d) => d < todayIso);
           setGarments(g);
           setOutfits(o);
-          setWearLogs(Object.keys(saved.wearLogs ?? {}).length ? saved.wearLogs : buildStarterWearLogs(o.map((x) => x.id)));
+          setWearLogs(logs);
+          setLoggedDays(initialLogged);
           setMood(saved.profile.archetype || 'Casual Chic');
           setEquipped(equippedFromKeys(g, MOOD_EQUIPPED_KEYS[saved.profile.archetype] ?? MOOD_EQUIPPED_KEYS['Casual Chic']));
           const w = await fetchWeather(saved.profile.city);
@@ -301,10 +311,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             isGuest: true,
           };
           const logs = buildStarterWearLogs(STARTER_OUTFITS.map((x) => x.id));
+          const todayIso = getTodayIso();
           setProfile(defaultProfile);
           setGarments(STARTER_GARMENTS);
           setOutfits(STARTER_OUTFITS);
           setWearLogs(logs);
+          setLoggedDays(Object.keys(logs).filter((d) => d < todayIso));
           const w = await fetchWeather(CITY_PRESETS[0]);
           if (mounted) setWeather(w);
         }
@@ -320,8 +332,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Persist local mode changes
   useEffect(() => {
     if (!ready || !profile || !profile.isGuest) return;
-    writeLocal({ profile, garments, outfits, wearLogs });
-  }, [ready, profile, garments, outfits, wearLogs]);
+    writeLocal({ profile, garments, outfits, wearLogs, loggedDays });
+  }, [ready, profile, garments, outfits, wearLogs, loggedDays]);
 
   const refreshWeather = useCallback(async () => {
     const city = profile?.city ?? CITY_PRESETS[0];
@@ -723,6 +735,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showMessage(o ? `Asignado “${o.title}”` : 'Look asignado');
   }, [profile, outfits, showMessage]);
 
+  const toggleDayLogged = useCallback(async (dateIso: string, outfitId: string) => {
+    const todayIso = getTodayIso();
+    if (dateIso > todayIso) {
+      const hadPlan = Boolean(wearLogs[dateIso]);
+      if (hadPlan) {
+        setWearLogs((prev) => {
+          const next = { ...prev };
+          delete next[dateIso];
+          return next;
+        });
+        showMessage('Plan quitado');
+      } else {
+        setWearLogs((prev) => ({ ...prev, [dateIso]: outfitId }));
+        if (profile && !profile.isGuest && supabase) {
+          await supabase.from('wear_logs').upsert(
+            { user_id: profile.id, outfit_id: outfitId, worn_on: dateIso },
+            { onConflict: 'user_id,worn_on' }
+          );
+        }
+        showMessage('Look planeado en tu calendario ✓');
+      }
+      return;
+    }
+
+    const wasLogged = loggedDays.includes(dateIso);
+    if (wasLogged) {
+      setLoggedDays((prev) => prev.filter((d) => d !== dateIso));
+      showMessage('Registro desmarcado');
+    } else {
+      setLoggedDays((prev) => (prev.includes(dateIso) ? prev : [...prev, dateIso]));
+      setWearLogs((prev) => ({ ...prev, [dateIso]: outfitId }));
+      if (profile && !profile.isGuest && supabase) {
+        await supabase.from('wear_logs').upsert(
+          { user_id: profile.id, outfit_id: outfitId, worn_on: dateIso },
+          { onConflict: 'user_id,worn_on' }
+        );
+      }
+      showMessage('¡Look registrado! Tu Share Card está lista ✨');
+    }
+  }, [wearLogs, loggedDays, profile, showMessage]);
+
   const addGarmentsFromPhoto = useCallback(async (
     photoUri: string,
     candidates: PhotoCandidate[],
@@ -907,6 +960,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     garments,
     outfits,
     wearLogs,
+    loggedDays,
     equipped,
     lockedSlots,
     mood,
@@ -930,6 +984,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     toggleFavoriteOutfit,
     tryOutfitOnAvatar,
     assignOutfitToDay,
+    toggleDayLogged,
     addGarmentsFromPhoto,
     deleteGarment,
     toggleFavoriteGarment,
@@ -937,10 +992,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     toggleReminder,
     refreshWeather,
   }), [
-    ready, profile, garments, outfits, wearLogs, equipped, lockedSlots, mood, weather, statusMessage,
+    ready, profile, garments, outfits, wearLogs, loggedDays, equipped, lockedSlots, mood, weather, statusMessage,
     clearStatusMessage, showMessage, signIn, signUp, signOut, continueAsGuest, completeOnboarding,
     applyMood, stepLane, equipGarment, toggleAccessory, toggleLock, shuffleRecommendation,
-    saveTodayOutfit, toggleFavoriteOutfit, tryOutfitOnAvatar, assignOutfitToDay,
+    saveTodayOutfit, toggleFavoriteOutfit, tryOutfitOnAvatar, assignOutfitToDay, toggleDayLogged,
     addGarmentsFromPhoto, deleteGarment, toggleFavoriteGarment, updateCity, toggleReminder, refreshWeather,
   ]);
 
