@@ -469,8 +469,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     const options: Array<string | null> =
-      lane === 'outer'
-        ? [null, ...garments.filter((g) => g.slot === 'outer').map((g) => g.id)]
+      lane === 'outer' || lane === 'bag'
+        ? [null, ...garments.filter((g) => g.slot === lane).map((g) => g.id)]
         : lane === 'torso'
           ? garments.filter((g) => g.slot === 'torso' || g.slot === 'dress').map((g) => g.id)
           : garments.filter((g) => g.slot === lane).map((g) => g.id);
@@ -484,8 +484,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const nextId = options[(idx + dir + options.length) % options.length];
       const next = { ...prev };
 
-      if (lane === 'outer') {
-        next.outer = nextId;
+      if (lane === 'outer' || lane === 'bag') {
+        next[lane] = nextId;
       } else if (lane === 'torso') {
         const picked = nextId ? garments.find((g) => g.id === nextId) : null;
         if (picked?.slot === 'dress') {
@@ -512,9 +512,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         torso: 'Top',
         legs: 'Inferior',
         shoes: 'Calzado',
+        bag: 'Bolso',
       };
       const chosen = nextId ? garments.find((g) => g.id === nextId) : null;
-      showMessage(chosen ? `${labelMap[lane]}: ${chosen.name}` : `${labelMap[lane]}: Sin capa`);
+      const emptyLabel = lane === 'bag' ? 'Sin bolso' : 'Sin capa';
+      showMessage(chosen ? `${labelMap[lane]}: ${chosen.name}` : `${labelMap[lane]}: ${emptyLabel}`);
       return next;
     });
   }, [garments, lockedSlots, showMessage]);
@@ -603,6 +605,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (!lockedSlots.has('shoes')) {
         next.shoes = pick('shoes');
+      }
+      if (!lockedSlots.has('bag')) {
+        next.bag = Math.random() < 0.72 ? pick('bag') : null;
       }
       return next;
     });

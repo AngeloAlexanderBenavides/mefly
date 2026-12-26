@@ -8,7 +8,7 @@ export type GarmentCategory =
 
 export type GarmentSlot = 'torso' | 'legs' | 'dress' | 'outer' | 'shoes' | 'bag' | 'glasses';
 
-export type SwipeLane = 'outer' | 'torso' | 'legs' | 'shoes';
+export type SwipeLane = 'outer' | 'torso' | 'legs' | 'shoes' | 'bag';
 
 export type OutfitKind = 'idea' | 'ootd' | 'suggestion';
 

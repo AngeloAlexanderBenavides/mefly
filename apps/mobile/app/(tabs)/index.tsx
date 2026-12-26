@@ -12,13 +12,6 @@ import { MOOD_OPTIONS } from '../../src/lib/starterCloset';
 import { colors, fonts, radii } from '../../src/theme/tokens';
 import { SwipeLane } from '../../src/types/models';
 
-const ZONE_OPTIONS: Array<{ key: SwipeLane; label: string }> = [
-  { key: 'outer', label: 'Abrigo' },
-  { key: 'torso', label: 'Top' },
-  { key: 'legs', label: 'Inferior' },
-  { key: 'shoes', label: 'Calzado' },
-];
-
 export default function HomeScreen() {
   const router = useRouter();
   const [selectedZone, setSelectedZone] = useState<SwipeLane>('torso');
@@ -34,7 +27,6 @@ export default function HomeScreen() {
     weather,
     applyMood,
     stepLane,
-    toggleAccessory,
     toggleLock,
     shuffleRecommendation,
     saveTodayOutfit,
@@ -125,63 +117,23 @@ export default function HomeScreen() {
           })}
         </ScrollView>
 
-        {/* Signature Live Boutique Closet Stage (Single Hero) */}
+        {/* Signature Modular Interactive Closet Stage */}
         <View style={styles.stageWrap}>
-          <View style={styles.heroStage}>
-            <View style={styles.closetLabelPill} pointerEvents="none">
-              <Text style={styles.closetLabelText}>
-                {weather.current.icon} {mood}
-                {lockedSlots.size === 0 ? ' · doble toque fija 🔒' : ''}
-              </Text>
-            </View>
-
-            <View style={styles.accCol}>
-              <Pressable
-                style={[styles.accBtn, Boolean(equipped.bag) && styles.accBtnActive]}
-                onPress={() => toggleAccessory('bag')}
-                accessibilityLabel="Alternar bolso en repisa"
-              >
-                <Ionicons
-                  name="bag-handle-outline"
-                  size={17}
-                  color={equipped.bag ? colors.textInverse : colors.textSecondary}
-                />
-              </Pressable>
-            </View>
-
-            <ClosetStage
-              equipped={equipped}
-              garments={garments}
-              mood={mood}
-              height={466}
-              interactive
-              selectedZone={selectedZone}
-              lockedSlots={lockedSlots}
-              choreographyKey={choreographyKey}
-              weatherCondition={weather.current.condition}
-              onSelectZone={setSelectedZone}
-              onStepLane={stepLane}
-              onToggleLock={toggleLock}
-            />
-
-            <View style={styles.zoneBar}>
-              {ZONE_OPTIONS.map((z) => {
-                const active = selectedZone === z.key;
-                const locked = lockedSlots.has(z.key);
-                return (
-                  <Pressable
-                    key={z.key}
-                    style={[styles.zonePill, active && styles.zonePillActive]}
-                    onPress={() => setSelectedZone(z.key)}
-                  >
-                    <Text style={[styles.zonePillText, active && styles.zonePillTextActive]}>
-                      {locked ? '🔒 ' : ''}{z.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
+          <ClosetStage
+            equipped={equipped}
+            garments={garments}
+            mood={mood}
+            interactive
+            selectedZone={selectedZone}
+            lockedSlots={lockedSlots}
+            choreographyKey={choreographyKey}
+            weatherCondition={weather.current.condition}
+            weatherIcon={weather.current.icon}
+            onSelectZone={setSelectedZone}
+            onStepLane={stepLane}
+            onToggleLock={toggleLock}
+            onDisabledBottomPress={() => showMessage('Vestido activo (ocupa la parte inferior)')}
+          />
         </View>
 
         {/* Primary Action Row */}
@@ -208,7 +160,7 @@ export default function HomeScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.eqStrip}>
           {equippedGarments.map((g) => {
             const laneKey = (g.slot === 'dress' ? 'torso' : g.slot) as SwipeLane;
-            const canLock = ['outer', 'torso', 'legs', 'shoes'].includes(laneKey);
+            const canLock = ['outer', 'torso', 'legs', 'shoes', 'bag'].includes(laneKey);
             const isLocked = canLock && lockedSlots.has(laneKey);
             return (
               <Pressable
