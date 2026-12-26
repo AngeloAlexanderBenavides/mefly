@@ -1,102 +1,119 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import {
-  CONTEXT_TAG_OPTIONS,
-  DRESS_CODE_OPTIONS,
-  OCCUPATION_OPTIONS,
-} from '../../lib/starterCloset';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, radii } from '../../theme/tokens';
 
-interface StepRoutineContextProps {
+export interface RoutinePreset {
   occupation: string;
+  subtitle: string;
   dressCode: string;
   contextTags: string[];
-  onSelectOccupation: (value: string) => void;
-  onSelectDressCode: (value: string) => void;
-  onToggleContextTag: (tag: string) => void;
+}
+
+export const ROUTINE_PRESETS: ReadonlyArray<RoutinePreset> = [
+  {
+    occupation: 'Oficina o empresa',
+    subtitle: 'Sastrería suave y capas ligeras',
+    dressCode: 'Oficina',
+    contextTags: ['Paso frío en interiores'],
+  },
+  {
+    occupation: 'Universidad o clases',
+    subtitle: 'Cómodo, práctico y versátil',
+    dressCode: 'Casual',
+    contextTags: ['Camino mucho'],
+  },
+  {
+    occupation: 'Trabajo remoto / freelance',
+    subtitle: 'Relajado con tops cuidados',
+    dressCode: 'Smart Casual',
+    contextTags: ['Reuniones / videollamadas'],
+  },
+  {
+    occupation: 'En movimiento / calle',
+    subtitle: 'Dinámico y calzado cómodo',
+    dressCode: 'Casual',
+    contextTags: ['Camino mucho', 'Horas al aire libre'],
+  },
+  {
+    occupation: 'En casa / planes diarios',
+    subtitle: 'Básicos suaves sin complicaciones',
+    dressCode: 'Casual',
+    contextTags: ['Comodidad ante todo'],
+  },
+  {
+    occupation: 'Eventos y salidas',
+    subtitle: 'Looks pulidos y de noche',
+    dressCode: 'Formal',
+    contextTags: ['Eventos y salidas'],
+  },
+];
+
+interface StepRoutineContextProps {
+  selectedOccupation: string;
+  onSelectRoutine: (preset: RoutinePreset) => void;
   onNext: () => void;
 }
 
 export function StepRoutineContext({
-  occupation,
-  dressCode,
-  contextTags,
-  onSelectOccupation,
-  onSelectDressCode,
-  onToggleContextTag,
+  selectedOccupation,
+  onSelectRoutine,
   onNext,
 }: StepRoutineContextProps) {
   return (
-    <View>
-      <Text style={styles.overline}>RECOMENDACIONES INTELIGENTES</Text>
-      <Text style={styles.title}>Cuéntanos tu rutina</Text>
-      <Text style={styles.subtitle}>
-        Así priorizamos calzado cómodo, abrigo extra o tops pulidos según tu día real.
-      </Text>
+    <View style={styles.root}>
+      <View>
+        <Text style={styles.overline}>TU DÍA A DÍA</Text>
+        <Text style={styles.title}>¿Cómo suele ser tu rutina?</Text>
+        <Text style={styles.subtitle}>
+          Elige la opción más parecida para afinar tus recomendaciones.
+        </Text>
 
-      <Text style={styles.groupLabel}>¿QUÉ TE DESCRIBE MEJOR?</Text>
-      <View style={styles.chipsWrap}>
-        {OCCUPATION_OPTIONS.map((item) => {
-          const active = occupation === item;
-          return (
-            <Pressable
-              key={item}
-              style={[styles.chip, active && styles.chipDarkActive]}
-              onPress={() => onSelectOccupation(item)}
-            >
-              <Text style={[styles.chipText, active && styles.chipDarkTextActive]}>
-                {item}
-              </Text>
-            </Pressable>
-          );
-        })}
+        <View style={styles.list}>
+          {ROUTINE_PRESETS.map((opt) => {
+            const active = selectedOccupation === opt.occupation;
+            return (
+              <Pressable
+                key={opt.occupation}
+                style={({ pressed }) => [
+                  styles.row,
+                  active && styles.rowActive,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => onSelectRoutine(opt)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <View style={styles.rowTextCol}>
+                  <Text style={[styles.rowTitle, active && styles.rowTitleActive]}>
+                    {opt.occupation}
+                  </Text>
+                  <Text style={styles.rowSub}>{opt.subtitle}</Text>
+                </View>
+                <Ionicons
+                  name={active ? 'checkmark-circle' : 'checkmark-outline'}
+                  size={20}
+                  color={active ? colors.accentPrimaryHover : colors.borderStrong}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
-      <Text style={styles.groupLabel}>CÓDIGO DE VESTIMENTA HABITUAL</Text>
-      <View style={styles.dressGrid}>
-        {DRESS_CODE_OPTIONS.map((opt) => {
-          const active = dressCode === opt.key;
-          return (
-            <Pressable
-              key={opt.key}
-              style={[styles.dressCard, active && styles.dressCardActive]}
-              onPress={() => onSelectDressCode(opt.key)}
-            >
-              <Text style={styles.dressTitle}>{opt.key}</Text>
-              <Text style={styles.dressSub} numberOfLines={1}>
-                {opt.subtitle}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Text style={styles.groupLabel}>¿QUÉ DEBEMOS CONSIDERAR? (VARIAS)</Text>
-      <View style={styles.chipsWrap}>
-        {CONTEXT_TAG_OPTIONS.map((tag) => {
-          const active = contextTags.includes(tag);
-          return (
-            <Pressable
-              key={tag}
-              style={[styles.chip, active && styles.chipSoftActive]}
-              onPress={() => onToggleContextTag(tag)}
-            >
-              <Text style={[styles.chipText, active && styles.chipSoftTextActive]}>
-                {active ? `✓ ${tag}` : tag}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Pressable style={styles.cta} onPress={onNext}>
-        <Text style={styles.ctaText}>Casi listo →</Text>
+      <Pressable style={({ pressed }) => [styles.cta, pressed && styles.pressed]} onPress={onNext}>
+        <Text style={styles.ctaText}>Siguiente →</Text>
       </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    justifyContent: 'space-between',
+    minHeight: 480,
+  },
   overline: {
     fontSize: 10.5,
     fontFamily: fonts.uiBold,
@@ -105,93 +122,68 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: fonts.editorial,
-    fontSize: 28,
+    fontSize: 30,
     color: colors.textPrimary,
     marginTop: 6,
-    lineHeight: 33,
+    lineHeight: 35,
   },
   subtitle: {
     fontFamily: fonts.ui,
-    fontSize: 13.5,
+    fontSize: 14,
     color: colors.textSecondary,
-    marginTop: 6,
+    marginTop: 8,
     lineHeight: 20,
+    marginBottom: 22,
   },
-  groupLabel: {
-    fontFamily: fonts.uiBold,
-    fontSize: 10.5,
-    letterSpacing: 1.3,
-    color: colors.textSecondary,
-    marginTop: 18,
-    marginBottom: 8,
+  list: {
+    gap: 10,
   },
-  chipsWrap: {
+  row: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfacePure,
-    borderWidth: 1.2,
-    borderColor: colors.borderSubtle,
-  },
-  chipDarkActive: {
-    backgroundColor: colors.textPrimary,
-    borderColor: colors.textPrimary,
-  },
-  chipSoftActive: {
-    backgroundColor: colors.accentSoft,
-    borderColor: colors.accentPrimary,
-  },
-  chipText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 12.5,
-    color: colors.textPrimary,
-  },
-  chipDarkTextActive: {
-    color: colors.textInverse,
-  },
-  chipSoftTextActive: {
-    color: colors.textPrimary,
-  },
-  dressGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  dressCard: {
-    width: '48.2%',
-    paddingVertical: 11,
-    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     borderRadius: 16,
     backgroundColor: colors.surfacePure,
-    borderWidth: 1.5,
+    borderWidth: 1.3,
     borderColor: colors.borderSubtle,
   },
-  dressCardActive: {
+  rowActive: {
     backgroundColor: colors.accentSoft,
     borderColor: colors.accentPrimary,
   },
-  dressTitle: {
-    fontFamily: fonts.uiBold,
-    fontSize: 13.5,
+  rowTextCol: {
+    flex: 1,
+  },
+  rowTitle: {
+    fontFamily: fonts.uiMedium,
+    fontSize: 14,
     color: colors.textPrimary,
   },
-  dressSub: {
+  rowTitleActive: {
+    fontFamily: fonts.uiSemiBold,
+  },
+  rowSub: {
     fontFamily: fonts.ui,
-    fontSize: 11,
+    fontSize: 12,
     color: colors.textSecondary,
-    marginTop: 2,
+    marginTop: 1,
   },
   cta: {
     backgroundColor: colors.textPrimary,
     borderRadius: radii.pill,
     paddingVertical: 16,
     alignItems: 'center',
-    marginTop: 24,
+    marginTop: 28,
   },
-  ctaText: { fontFamily: fonts.uiSemiBold, fontSize: 14.5, color: colors.textInverse },
+  ctaText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 14.5,
+    color: colors.textInverse,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
 });

@@ -3,12 +3,15 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../../src/context/AppContext';
-import { CITY_PRESETS } from '../../src/lib/starterCloset';
+import { findCountryByCity, findCountryByName } from '../../src/lib/locations';
 import { colors, fonts, radii } from '../../src/theme/tokens';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { profile, garments, outfits, wearLogs, isSupabaseReady, updateCity, signOut } = useApp();
+  const activeCountry = profile?.country
+    ? findCountryByName(profile.country)
+    : findCountryByCity(profile?.city.name);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -67,9 +70,11 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <Text style={styles.sectionLbl}>CIUDAD PARA EL CLIMA EN VIVO</Text>
+        <Text style={styles.sectionLbl}>
+          {`CIUDAD EN ${activeCountry.flag} ${activeCountry.name.toUpperCase()}`}
+        </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cityRow}>
-          {CITY_PRESETS.map((city) => {
+          {activeCountry.cities.map((city) => {
             const active = profile?.city.name === city.name;
             return (
               <Pressable key={city.name} style={[styles.cityChip, active && styles.cityChipActive]} onPress={() => updateCity(city)}>

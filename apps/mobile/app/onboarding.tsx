@@ -5,13 +5,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { OnboardingProgressBar } from '../src/components/onboarding/OnboardingProgressBar';
 import { StepAcquisition } from '../src/components/onboarding/StepAcquisition';
 import { StepLocationPicker } from '../src/components/onboarding/StepLocationPicker';
-import { StepRoutineContext } from '../src/components/onboarding/StepRoutineContext';
+import {
+  ROUTINE_PRESETS,
+  RoutinePreset,
+  StepRoutineContext,
+} from '../src/components/onboarding/StepRoutineContext';
 import { StepStylePicker } from '../src/components/onboarding/StepStylePicker';
 import { StepWelcomeHero } from '../src/components/onboarding/StepWelcomeHero';
 import { useApp } from '../src/context/AppContext';
 import { trackEvent } from '../src/lib/analytics';
 import { AVATAR_LOOKS } from '../src/lib/fashionAssets';
-import { CITY_PRESETS } from '../src/lib/starterCloset';
+import { CountryLocation, findCountryByCity, findCountryByName } from '../src/lib/locations';
 import { colors } from '../src/theme/tokens';
 import type { CityPreset } from '../src/types/models';
 
@@ -36,16 +40,22 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const { profile, completeOnboarding, updateCity } = useApp();
 
+  const initialCountry = profile?.country
+    ? findCountryByName(profile.country)
+    : findCountryByCity(profile?.city.name);
+  const initialCity =
+    initialCountry.cities.find((c) => c.name === profile?.city.name) ?? initialCountry.cities[0];
+  const initialRoutine =
+    ROUTINE_PRESETS.find((r) => r.occupation === profile?.occupation) ?? ROUTINE_PRESETS[0];
+
   const [step, setStep] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [selectedStyle, setSelectedStyle] = useState(profile?.archetype || 'Casual Chic');
-  const [selectedCountry, setSelectedCountry] = useState(profile?.country || 'Ecuador');
-  const [selectedCity, setSelectedCity] = useState<CityPreset>(profile?.city || CITY_PRESETS[0]);
-  const [occupation, setOccupation] = useState(profile?.occupation || 'Oficina / Profesional');
-  const [dressCode, setDressCode] = useState(profile?.dressCode || 'Smart Casual');
-  const [contextTags, setContextTags] = useState<string[]>(profile?.contextTags || []);
+  const [selectedCountry, setSelectedCountry] = useState<CountryLocation>(initialCountry);
+  const [selectedCity, setSelectedCity] = useState<CityPreset>(initialCity);
+  const [selectedRoutine, setSelectedRoutine] = useState<RoutinePreset>(initialRoutine);
   const [referralSource, setReferralSource] = useState(profile?.referralSource || '');
 
-  // Preload Step 2/3 avatar WebPs while reading Step 1
+  // Preload Step 2 avatar WebPs while reading Step 1
   useEffect(() => {
     PRELOAD_STYLE_KEYS.forEach((key) => {
       const uri = resolveAssetUri(AVATAR_LOOKS[key]);
@@ -70,16 +80,9 @@ export default function OnboardingScreen() {
     );
   }, [step, profile?.id]);
 
-  const handleSelectCountry = (countryName: string, defaultCityName: string) => {
-    setSelectedCountry(countryName);
-    const matched = CITY_PRESETS.find((c) => c.name === defaultCityName);
-    if (matched) setSelectedCity(matched);
-  };
-
-  const handleToggleContextTag = (tag: string) => {
-    setContextTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    );
+  const handleSelectCountry = (country: CountryLocation) => {
+    setSelectedCountry(country);
+    setSelectedCity(country.cities[0]);
   };
 
   const handleSkip = async () => {
@@ -90,7 +93,7 @@ export default function OnboardingScreen() {
     );
     await updateCity(selectedCity);
     await completeOnboarding(selectedStyle, {
-      country: selectedCountry,
+      country: selectedCountry.name,
       city: selectedCity,
     });
     router.replace('/(tabs)');
@@ -99,11 +102,11 @@ export default function OnboardingScreen() {
   const handleFinish = async () => {
     await updateCity(selectedCity);
     await completeOnboarding(selectedStyle, {
-      country: selectedCountry,
+      country: selectedCountry.name,
       city: selectedCity,
-      occupation,
-      dressCode,
-      contextTags,
+      occupation: selectedRoutine.occupation,
+      dressCode: selectedRoutine.dressCode,
+      contextTags: selectedRoutine.contextTags,
       referralSource: referralSource || undefined,
     });
     router.replace('/(tabs)');
@@ -121,7 +124,11 @@ export default function OnboardingScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <OnboardingProgressBar
           stepIndex={step + 1}
           totalSteps={TOTAL_STEPS}
@@ -139,7 +146,6 @@ export default function OnboardingScreen() {
 
         {step === 2 && (
           <StepLocationPicker
-            selectedStyle={selectedStyle}
             selectedCountry={selectedCountry}
             selectedCity={selectedCity}
             onSelectCountry={handleSelectCountry}
@@ -150,12 +156,8 @@ export default function OnboardingScreen() {
 
         {step === 3 && (
           <StepRoutineContext
-            occupation={occupation}
-            dressCode={dressCode}
-            contextTags={contextTags}
-            onSelectOccupation={setOccupation}
-            onSelectDressCode={setDressCode}
-            onToggleContextTag={handleToggleContextTag}
+            selectedOccupation={selectedRoutine.occupation}
+            onSelectRoutine={setSelectedRoutine}
             onNext={() => setStep(4)}
           />
         )}
@@ -174,5 +176,5 @@ export default function OnboardingScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bgCanvas },
-  scroll: { padding: 20, paddingBottom: 40 },
+  scroll: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 34 },
 });
