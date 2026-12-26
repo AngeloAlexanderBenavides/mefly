@@ -1,6 +1,8 @@
 import { CityPreset, EquippedMap, Garment, Outfit, WeatherData } from '../types/models';
 
 export const CITY_PRESETS: CityPreset[] = [
+  { name: 'Quito', lat: -0.1807, lon: -78.4678 },
+  { name: 'Guayaquil', lat: -2.1894, lon: -79.8891 },
   { name: 'Bogotá', lat: 4.711, lon: -74.0721 },
   { name: 'Medellín', lat: 6.2442, lon: -75.5812 },
   { name: 'CDMX', lat: 19.4326, lon: -99.1332 },
@@ -10,6 +12,53 @@ export const CITY_PRESETS: CityPreset[] = [
   { name: 'Madrid', lat: 40.4168, lon: -3.7038 },
   { name: 'Miami', lat: 25.7617, lon: -80.1918 },
 ];
+
+export const COUNTRY_OPTIONS = [
+  { code: 'EC', name: 'Ecuador', flag: '🇪🇨', defaultCity: 'Quito' },
+  { code: 'CO', name: 'Colombia', flag: '🇨🇴', defaultCity: 'Bogotá' },
+  { code: 'MX', name: 'México', flag: '🇲🇽', defaultCity: 'CDMX' },
+  { code: 'PE', name: 'Perú', flag: '🇵🇪', defaultCity: 'Lima' },
+  { code: 'AR', name: 'Argentina', flag: '🇦🇷', defaultCity: 'Buenos Aires' },
+  { code: 'CL', name: 'Chile', flag: '🇨🇱', defaultCity: 'Santiago' },
+  { code: 'ES', name: 'España', flag: '🇪🇸', defaultCity: 'Madrid' },
+  { code: 'US', name: 'Estados Unidos', flag: '🇺🇸', defaultCity: 'Miami' },
+  { code: 'OTHER', name: 'Otro', flag: '🌎', defaultCity: 'Bogotá' },
+] as const;
+
+export const OCCUPATION_OPTIONS = [
+  'Oficina / Profesional',
+  'Universidad / Estudiante',
+  'Freelance / Remoto',
+  'Emprendedora / Creativa',
+  'Salud / Servicio',
+  'En casa / Familia',
+  'Otro',
+] as const;
+
+export const DRESS_CODE_OPTIONS = [
+  { key: 'Casual', subtitle: 'Jeans, básicos y tenis' },
+  { key: 'Smart Casual', subtitle: 'Pulido pero cómodo' },
+  { key: 'Oficina', subtitle: 'Sastrería suave' },
+  { key: 'Formal', subtitle: 'Traje o vestido clásico' },
+] as const;
+
+export const CONTEXT_TAG_OPTIONS = [
+  'Camino mucho',
+  'Paso frío en interiores',
+  'Reuniones / videollamadas',
+  'Horas al aire libre',
+  'Comodidad ante todo',
+  'Eventos y salidas',
+] as const;
+
+export const REFERRAL_OPTIONS = [
+  'Instagram / TikTok',
+  'Amiga o familiar',
+  'Buscador / Google',
+  'IA (ChatGPT, Gemini, Claude)',
+  'App Store / Link',
+  'Otro',
+] as const;
 
 export const ARCHETYPE_OPTIONS = [
   { name: 'Casual Chic', subtitle: 'Blazer camel, wide-leg y tenis' },

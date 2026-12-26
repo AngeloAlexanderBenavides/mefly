@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     fashn_api_key: str = ""
     gemini_api_key: str = ""
     fal_key: str = ""
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
     weather_timeout_seconds: float = 6.0
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")

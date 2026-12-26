@@ -102,12 +102,28 @@ export interface TryOnResult {
   note: string;
 }
 
+export interface OnboardingAnswers {
+  archetype: string;
+  country?: string;
+  city?: CityPreset;
+  occupation?: string;
+  dressCode?: string;
+  contextTags?: string[];
+  referralSource?: string;
+}
+
 export interface Profile {
   id: string;
+  anonId?: string;
   displayName: string;
   email?: string | null;
   archetype: string;
   city: CityPreset;
+  country?: string;
+  occupation?: string;
+  dressCode?: string;
+  contextTags?: string[];
+  referralSource?: string;
   onboardingCompleted: boolean;
   reminderEnabled: boolean;
   isGuest: boolean;

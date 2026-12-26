@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
+import { getOrCreateAnonId, syncOnboardingProfile, trackEvent } from '../lib/analytics';
 import { fetchDailyRecommendation, fetchWeather } from '../lib/api';
 import {
   buildDefaultWeather,
@@ -16,6 +17,7 @@ import {
   EquippedMap,
   Garment,
   GarmentSlot,
+  OnboardingAnswers,
   Outfit,
   PhotoCandidate,
   Profile,
@@ -53,7 +55,7 @@ interface AppContextValue {
   signUp: (email: string, password: string, name: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
   continueAsGuest: () => Promise<void>;
-  completeOnboarding: (archetype: string) => Promise<void>;
+  completeOnboarding: (archetype: string, extra?: Partial<OnboardingAnswers>) => Promise<void>;
   applyMood: (mood: string) => void;
   stepLane: (lane: SwipeLane, dir: -1 | 1) => void;
   equipGarment: (garmentId: string) => void;
@@ -149,6 +151,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [mood, setMood] = useState('Casual Chic');
   const [weather, setWeather] = useState<WeatherData>(() => buildDefaultWeather(CITY_PRESETS[0].name));
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const openTrackedRef = useRef(false);
 
   const showMessage = useCallback((msg: string) => {
     setStatusMessage(msg);
@@ -335,6 +338,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     writeLocal({ profile, garments, outfits, wearLogs, loggedDays });
   }, [ready, profile, garments, outfits, wearLogs, loggedDays]);
 
+  // Attach persistent anonymous ID and fire single app_opened telemetry event
+  useEffect(() => {
+    if (!ready || openTrackedRef.current) return;
+    openTrackedRef.current = true;
+    (async () => {
+      const anonId = await getOrCreateAnonId();
+      if (profile && !profile.anonId) {
+        setProfile((prev) => (prev ? { ...prev, anonId } : prev));
+      }
+      await trackEvent(
+        'app_opened',
+        {
+          is_guest: Boolean(profile?.isGuest ?? true),
+          onboarding_completed: Boolean(profile?.onboardingCompleted),
+          country: profile?.country ?? null,
+          city: profile?.city.name ?? null,
+        },
+        profile?.id
+      );
+    })();
+  }, [ready, profile]);
+
   const refreshWeather = useCallback(async () => {
     const city = profile?.city ?? CITY_PRESETS[0];
     const w = await fetchWeather(city);
@@ -347,6 +372,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (error) return { error: error.message };
     if (data.user) {
       await loadSupabaseDataForUser(data.user.id, data.user.email);
+      void trackEvent('signin_completed', {}, data.user.id);
       showMessage('Sesión iniciada');
     }
     return {};
@@ -359,8 +385,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (data.user && data.session) {
       await supabase.from('profiles').update({ display_name: name || 'Sofía' }).eq('id', data.user.id);
       await loadSupabaseDataForUser(data.user.id, data.user.email);
+      void trackEvent('signup_completed', {}, data.user.id);
       showMessage('Cuenta creada · ¡Bienvenida!');
     } else {
+      void trackEvent('signup_completed', { pending_email_confirm: true }, data.user?.id ?? null);
       showMessage('Revisa tu correo para confirmar tu cuenta');
     }
     return {};
@@ -400,17 +428,74 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showMessage('Modo local listo para probar');
   }, [showMessage]);
 
-  const completeOnboarding = useCallback(async (archetype: string) => {
+  const completeOnboarding = useCallback(async (archetype: string, extra?: Partial<OnboardingAnswers>) => {
     if (!profile) return;
-    const updated: Profile = { ...profile, archetype, onboardingCompleted: true };
+    const anonId = profile.anonId ?? (await getOrCreateAnonId());
+    const nextCity = extra?.city ?? profile.city;
+    const nextCountry = extra?.country ?? profile.country;
+    const nextOccupation = extra?.occupation ?? profile.occupation;
+    const nextDressCode = extra?.dressCode ?? profile.dressCode;
+    const nextContextTags = extra?.contextTags ?? profile.contextTags;
+    const nextReferral = extra?.referralSource ?? profile.referralSource;
+
+    const updated: Profile = {
+      ...profile,
+      anonId,
+      archetype,
+      city: nextCity,
+      country: nextCountry,
+      occupation: nextOccupation,
+      dressCode: nextDressCode,
+      contextTags: nextContextTags,
+      referralSource: nextReferral,
+      onboardingCompleted: true,
+    };
     setProfile(updated);
     setMood(archetype);
+
+    const answers: OnboardingAnswers = {
+      archetype,
+      country: nextCountry,
+      city: nextCity,
+      occupation: nextOccupation,
+      dressCode: nextDressCode,
+      contextTags: nextContextTags,
+      referralSource: nextReferral,
+    };
+    void syncOnboardingProfile(anonId, answers, profile.id);
+    void trackEvent(
+      'onboarding_completed',
+      {
+        archetype,
+        country: nextCountry ?? null,
+        city: nextCity.name,
+        occupation: nextOccupation ?? null,
+        dress_code: nextDressCode ?? null,
+        context_tags: nextContextTags ?? [],
+        referral_source: nextReferral ?? null,
+      },
+      profile.id
+    );
 
     if (!profile.isGuest && supabase) {
       await supabase
         .from('profiles')
         .update({ archetype, onboarding_completed: true })
         .eq('id', profile.id);
+
+      // Best-effort update of extended columns (safe even before migration 0002)
+      void supabase
+        .from('profiles')
+        .update({
+          anon_id: anonId,
+          country: nextCountry ?? null,
+          occupation: nextOccupation ?? null,
+          dress_code: nextDressCode ?? null,
+          context_tags: nextContextTags ?? [],
+          referral_source: nextReferral ?? null,
+        })
+        .eq('id', profile.id)
+        .then(() => {}, () => {});
 
       // Seed starter closet once if user has zero garments
       const { count } = await supabase
@@ -614,7 +699,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
       if (!lockedSlots.has('outer')) {
-        next.outer = (weather.flags.needs_outerwear || Math.random() < 0.55) ? pick('outer') : null;
+        const getsColdIndoors = Boolean(profile?.contextTags?.includes('Paso frío en interiores'));
+        const outerChance = getsColdIndoors ? 0.85 : 0.55;
+        next.outer = (weather.flags.needs_outerwear || Math.random() < outerChance) ? pick('outer') : null;
       }
       if (!lockedSlots.has('shoes')) {
         next.shoes = pick('shoes');
@@ -625,7 +712,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
     showMessage(lockedSlots.size ? `Mezclado respetando ${lockedSlots.size} fijada(s)` : 'Nueva combinación sugerida ✨');
-  }, [garments, mood, weather, lockedSlots, equipped, showMessage]);
+  }, [garments, mood, weather, lockedSlots, equipped, profile, showMessage]);
 
   const saveTodayOutfit = useCallback(async (title?: string) => {
     const itemIds = Object.values(equipped).filter((v): v is string => Boolean(v));
@@ -679,6 +766,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       setOutfits((prev) => [newOutfit, ...prev]);
       setWearLogs((prev) => ({ ...prev, [todayIso]: created.id }));
+      void trackEvent('ootd_logged', { date: todayIso, style: mood, source: 'home' }, profile.id);
       showMessage('Guardado en Supabase como tu look de hoy ✓');
       return;
     }
@@ -695,6 +783,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setOutfits((prev) => [newOutfit, ...prev]);
     setWearLogs((prev) => ({ ...prev, [todayIso]: newOutfit.id }));
+    void trackEvent('ootd_logged', { date: todayIso, style: mood, source: 'home' }, profile?.id);
     showMessage('Guardado como tu look de hoy ✓');
   }, [equipped, mood, profile, weather, showMessage]);
 
@@ -773,6 +862,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
       }
       showMessage('¡Look registrado! Tu Share Card está lista ✨');
+      void trackEvent('ootd_logged', { date: dateIso, outfit_id: outfitId, source: 'calendar' }, profile?.id);
     }
   }, [wearLogs, loggedDays, profile, showMessage]);
 
@@ -855,6 +945,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           imageUrl: signedUrl,
         }));
         setGarments((prev) => [...added, ...prev]);
+        void trackEvent('garment_uploaded', { count: added.length, storage: 'supabase' }, profile.id);
         showMessage(`+${added.length} prendas guardadas en Supabase`);
         return added.length;
       }
@@ -875,6 +966,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       imageUrl: c.cutout_data_url ?? photoUri,
     }));
     setGarments((prev) => [...addedLocal, ...prev]);
+    void trackEvent('garment_uploaded', { count: addedLocal.length, storage: 'local' }, profile?.id);
 
     if (options?.equipImmediately) {
       setEquipped((prev) => {

@@ -27,7 +27,29 @@ export default function ProfileScreen() {
             <Text style={styles.avatarInitial}>{(profile?.displayName || 'S').slice(0, 1).toUpperCase()}</Text>
           </View>
           <Text style={styles.userName}>{profile?.displayName || 'Sofía'}</Text>
-          <Text style={styles.userArch}>Arquetipo: {profile?.archetype || 'Casual Chic'}</Text>
+          <Text style={styles.userArch}>
+            {`Arquetipo: ${profile?.archetype || 'Casual Chic'}${profile?.country ? ` · ${profile.country}` : ''}`}
+          </Text>
+
+          {(profile?.occupation || profile?.dressCode || (profile?.contextTags?.length ?? 0) > 0) && (
+            <View style={styles.metaPills}>
+              {profile?.occupation && (
+                <View style={styles.metaPill}>
+                  <Text style={styles.metaPillText}>{profile.occupation}</Text>
+                </View>
+              )}
+              {profile?.dressCode && (
+                <View style={styles.metaPill}>
+                  <Text style={styles.metaPillText}>{profile.dressCode}</Text>
+                </View>
+              )}
+              {(profile?.contextTags ?? []).slice(0, 3).map((tag) => (
+                <View key={tag} style={[styles.metaPill, styles.metaPillAccent]}>
+                  <Text style={styles.metaPillText}>{tag}</Text>
+                </View>
+              ))}
+            </View>
+          )}
 
           <View style={styles.stats}>
             <View style={styles.statBox}>
@@ -59,7 +81,7 @@ export default function ProfileScreen() {
 
         <View style={styles.list}>
           <Pressable style={styles.row} onPress={() => router.push('/onboarding')}>
-            <Text style={styles.rowTitle}>Cambiar Arquetipo de Estilo</Text>
+            <Text style={styles.rowTitle}>Editar estilo y rutina</Text>
             <Text style={styles.rowRight}>{profile?.archetype} ›</Text>
           </Pressable>
           <Pressable style={styles.row} onPress={() => router.push('/upload')}>
@@ -102,6 +124,10 @@ const styles = StyleSheet.create({
   avatarInitial: { fontFamily: fonts.editorial, fontSize: 26, color: colors.textPrimary },
   userName: { fontFamily: fonts.editorial, fontSize: 24, color: colors.textPrimary },
   userArch: { fontFamily: fonts.uiMedium, fontSize: 12.5, color: colors.textSecondary, marginTop: 2 },
+  metaPills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 10 },
+  metaPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill, backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.borderSubtle },
+  metaPillAccent: { backgroundColor: colors.accentSoft, borderColor: colors.accentPrimary },
+  metaPillText: { fontFamily: fonts.uiSemiBold, fontSize: 11, color: colors.textPrimary },
 
   stats: { flexDirection: 'row', width: '100%', gap: 8, marginTop: 16 },
   statBox: { flex: 1, backgroundColor: colors.bgCanvas, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: 14, paddingVertical: 10, alignItems: 'center' },
