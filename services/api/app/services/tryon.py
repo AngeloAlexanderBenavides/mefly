@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
+import tempfile
 from abc import ABC, abstractmethod
 from io import BytesIO
 from pathlib import Path
@@ -15,8 +17,24 @@ from app.config import settings
 
 ROOT_DIR = Path(__file__).resolve().parents[4]
 LAYERS_DIR = ROOT_DIR / "apps" / "mobile" / "assets" / "fashion" / "layers"
-CACHE_DIR = Path(__file__).resolve().parents[2] / ".cache" / "tryon"
-CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _resolve_cache_dir() -> Path:
+    if os.environ.get("VERCEL"):
+        target = Path(tempfile.gettempdir()) / "mefly-tryon"
+        target.mkdir(parents=True, exist_ok=True)
+        return target
+    local_target = Path(__file__).resolve().parents[2] / ".cache" / "tryon"
+    try:
+        local_target.mkdir(parents=True, exist_ok=True)
+        return local_target
+    except OSError:
+        fallback = Path(tempfile.gettempdir()) / "mefly-tryon"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
+CACHE_DIR = _resolve_cache_dir()
 
 SLOT_ANCHORS: dict[str, dict[str, float | int]] = {
     "shoes": {"left": 0.370, "top": 0.835, "width": 0.260, "height": 0.115, "z": 15},
