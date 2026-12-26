@@ -281,7 +281,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bgCanvas },
-  scroll: { paddingBottom: 32 },
+  scroll: { paddingBottom: 104 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, gap: 6 },
   logo: { width: 66, height: 30 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },

@@ -89,7 +89,7 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bgCanvas },
-  scroll: { paddingBottom: 32 },
+  scroll: { paddingBottom: 104 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 12, paddingBottom: 10 },
   title: { fontFamily: fonts.editorial, fontSize: 28, color: colors.textPrimary },
   statusBadge: { backgroundColor: colors.accentSoft, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 },

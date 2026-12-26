@@ -115,7 +115,7 @@ export default function ClosetScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bgCanvas },
-  scroll: { paddingBottom: 32 },
+  scroll: { paddingBottom: 104 },
   head: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 12, paddingBottom: 12 },
   overline: { fontFamily: fonts.uiBold, fontSize: 10.5, letterSpacing: 1.4, color: colors.accentPrimaryHover },
   title: { fontFamily: fonts.editorial, fontSize: 28, color: colors.textPrimary, marginTop: 2 },

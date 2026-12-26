@@ -217,7 +217,7 @@ export default function LooksScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bgCanvas },
-  scroll: { paddingBottom: 32 },
+  scroll: { paddingBottom: 104 },
   segWrap: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 8 },
   segBar: { flexDirection: 'row', backgroundColor: colors.bgSurface, borderRadius: radii.pill, padding: 3 },
   segPill: { flex: 1, paddingVertical: 9, borderRadius: radii.pill, alignItems: 'center' },

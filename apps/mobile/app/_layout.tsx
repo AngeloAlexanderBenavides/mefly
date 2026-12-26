@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
   },
   toast: {
     position: 'absolute',
-    bottom: 92,
+    bottom: 98,
     alignSelf: 'center',
     backgroundColor: colors.textPrimary,
     paddingHorizontal: 16,
