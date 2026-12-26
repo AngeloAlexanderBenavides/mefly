@@ -1,0 +1,113 @@
+export type GarmentCategory =
+  | 'Tops'
+  | 'Abrigos'
+  | 'Inferiores'
+  | 'Vestidos'
+  | 'Calzado'
+  | 'Accesorios';
+
+export type GarmentSlot = 'torso' | 'legs' | 'dress' | 'outer' | 'shoes' | 'bag' | 'glasses';
+
+export type SwipeLane = 'outer' | 'torso' | 'legs' | 'shoes';
+
+export type OutfitKind = 'idea' | 'ootd' | 'suggestion';
+
+export interface Garment {
+  id: string;
+  name: string;
+  category: GarmentCategory;
+  slot: GarmentSlot;
+  color: string;
+  colorHex: string;
+  svgKey: string;
+  source: 'starter' | 'photo';
+  warmthLevel: number;
+  styleTags: string[];
+  wearCount: number;
+  imageUrl?: string | null;
+  storagePath?: string | null;
+  sourcePhotoId?: string | null;
+}
+
+export interface Outfit {
+  id: string;
+  title: string;
+  styleLabel: string;
+  kind: OutfitKind;
+  isFavorite: boolean;
+  itemIds: string[];
+  weatherTempC?: number | null;
+  weatherCondition?: string | null;
+  createdAt?: string;
+}
+
+export type EquippedMap = Record<GarmentSlot, string | null>;
+
+export interface CityPreset {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+export interface WeatherDay {
+  date: string;
+  temp_max: number;
+  temp_min: number;
+  weather_code: number | null;
+  icon: string;
+  condition: string;
+  rain_risk: boolean;
+}
+
+export interface WeatherData {
+  city: string;
+  source: string;
+  current: {
+    temp_c: number;
+    feels_like_c: number;
+    wind_kmh: number;
+    weather_code: number | null;
+    icon: string;
+    condition: string;
+  };
+  flags: {
+    needs_outerwear: boolean;
+    rain_risk: boolean;
+    warm_day: boolean;
+  };
+  whisper: string;
+  daily: WeatherDay[];
+}
+
+export interface PhotoCandidate {
+  name: string;
+  category: GarmentCategory;
+  slot: GarmentSlot;
+  color: string;
+  color_hex: string;
+  svg_key: string;
+  confidence: number;
+  warmth_level: number;
+  style_tags: string[];
+  cutout_data_url?: string | null;
+  selected?: boolean;
+}
+
+export interface TryOnResult {
+  image_data_url: string;
+  provider: string;
+  ai_vton: boolean;
+  cached: boolean;
+  note: string;
+}
+
+export interface Profile {
+  id: string;
+  displayName: string;
+  email?: string | null;
+  archetype: string;
+  city: CityPreset;
+  onboardingCompleted: boolean;
+  reminderEnabled: boolean;
+  isGuest: boolean;
+}

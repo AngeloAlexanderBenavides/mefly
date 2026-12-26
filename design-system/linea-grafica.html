@@ -1,0 +1,2228 @@
+<!DOCTYPE html>
+<html lang="es" data-accent="terracotta" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>me Fly — Línea Gráfica Oficial &amp; Sistema de Diseño</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./tokens.css" />
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: var(--font-ui);
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color var(--duration-base) var(--ease-spring),
+                  color var(--duration-base) var(--ease-spring);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: inherit;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 var(--space-6);
+    }
+
+    /* ---------------- Sticky Controls Bar ---------------- */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--glass-border);
+    }
+
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 12px var(--space-6);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .topbar-title {
+      font-family: var(--font-editorial);
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .topbar-nav {
+      display: flex;
+      gap: 14px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      overflow-x: auto;
+    }
+
+    .topbar-nav a:hover {
+      color: var(--text-primary);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      color: var(--text-secondary);
+      transition: all var(--duration-fast) var(--ease-spring);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-xs);
+    }
+
+    .swatch-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* ---------------- Logo Blending Helper ---------------- */
+    .brand-logo-img {
+      display: block;
+      object-fit: contain;
+      mix-blend-mode: multiply;
+      transition: filter var(--duration-base) var(--ease-spring);
+    }
+
+    [data-theme="dark"] .brand-logo-img {
+      filter: invert(1) contrast(1.15);
+      mix-blend-mode: screen;
+    }
+
+    .brand-logo-white {
+      display: block;
+      object-fit: contain;
+      filter: invert(1) contrast(1.2);
+      mix-blend-mode: screen;
+    }
+
+    /* ---------------- Typography Utilities ---------------- */
+    .overline {
+      font-family: var(--font-ui);
+      font-size: var(--text-overline);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: var(--tracking-overline);
+      color: var(--accent-primary);
+    }
+
+    .section-title {
+      font-family: var(--font-editorial);
+      font-size: var(--text-h1);
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin-top: 8px;
+    }
+
+    .section-lead {
+      font-size: 1rem;
+      color: var(--text-secondary);
+      max-width: 680px;
+      margin-top: 10px;
+    }
+
+    section {
+      padding: var(--space-16) 0;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    section:last-of-type {
+      border-bottom: none;
+    }
+
+    /* ---------------- Hero Cover ---------------- */
+    .hero {
+      padding: 72px 0 64px;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    .hero-logo-wrap {
+      margin: 22px 0 18px;
+    }
+
+    .hero-logo-wrap img {
+      height: 112px;
+      width: auto;
+    }
+
+    .hero-headline {
+      font-family: var(--font-editorial);
+      font-size: clamp(2.1rem, 4vw, 3.2rem);
+      font-weight: 600;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+    }
+
+    .hero-headline em {
+      font-style: italic;
+      color: var(--accent-primary);
+    }
+
+    .hero-sub {
+      color: var(--text-secondary);
+      font-size: 1.02rem;
+      margin-top: 16px;
+      max-width: 560px;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 24px;
+    }
+
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--accent-contrast);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .hero-pillars {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .pillar-item {
+      display: grid;
+      grid-template-columns: 34px 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+
+    .pillar-num {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-editorial);
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--accent-primary);
+    }
+
+    .pillar-item h4 {
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .pillar-item p {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* ---------------- Section 2: Logo Comparison ---------------- */
+    .logo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+      margin-top: 32px;
+    }
+
+    .logo-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      padding: 24px;
+      box-shadow: var(--shadow-xs);
+      transition: border-color var(--duration-fast) var(--ease-spring);
+    }
+
+    .logo-card.selected-brand {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 1px var(--accent-primary), var(--shadow-sm);
+    }
+
+    .logo-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .logo-card-head h3 {
+      font-family: var(--font-editorial);
+      font-size: 1.4rem;
+    }
+
+    .badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+    }
+
+    .badge-accent {
+      background: var(--accent-soft);
+      color: var(--accent-contrast);
+    }
+
+    .logo-surfaces {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .surface-box {
+      border-radius: var(--radius-lg);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 112px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .surface-ivory { background: #FAF8F5; color: #6E6A66; }
+    .surface-alabaster { background: #F2EDE6; color: #6E6A66; }
+    .surface-obsidian { background: #18181A; border-color: #18181A; color: #A6A19B; }
+
+    .surface-box img {
+      height: 54px;
+      width: auto;
+      max-width: 100%;
+    }
+
+    .surface-ivory img,
+    .surface-alabaster img {
+      mix-blend-mode: multiply;
+    }
+
+    .surface-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .app-icon-preview {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      background: #FAF8F5;
+      border: 1px solid #D8CCBC;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 18px rgba(24, 24, 26, 0.14);
+      padding: 6px;
+    }
+
+    .app-icon-preview img {
+      width: 100%;
+      height: auto;
+      mix-blend-mode: multiply;
+    }
+
+    .logo-notes {
+      margin-top: 16px;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      padding-top: 14px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .rules-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 24px;
+    }
+
+    .rule-box {
+      background: var(--bg-surface);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .rule-box strong {
+      display: block;
+      font-size: 0.85rem;
+      margin-bottom: 4px;
+    }
+
+    .rule-box p {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    /* ---------------- Section 3: Palette ---------------- */
+    .palette-group-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--text-secondary);
+      font-weight: 700;
+      margin: 28px 0 12px;
+    }
+
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 14px;
+    }
+
+    .swatch-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      cursor: pointer;
+      text-align: left;
+      transition: transform var(--duration-fast) var(--ease-spring),
+                  box-shadow var(--duration-fast) var(--ease-spring);
+    }
+
+    .swatch-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .swatch-color {
+      height: 82px;
+      width: 100%;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+    }
+
+    .swatch-info {
+      padding: 12px;
+    }
+
+    .swatch-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      display: block;
+    }
+
+    .swatch-hex {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-top: 2px;
+      display: block;
+    }
+
+    .swatch-role {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      margin-top: 6px;
+      display: block;
+    }
+
+    /* ---------------- Section 4: Typography ---------------- */
+    .type-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+      margin-top: 28px;
+    }
+
+    .type-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      padding: 28px;
+    }
+
+    .type-sample-serif {
+      font-family: var(--font-editorial);
+      font-size: 2.6rem;
+      line-height: 1.05;
+      margin: 14px 0 8px;
+    }
+
+    .type-sample-sans {
+      font-family: var(--font-ui);
+      font-size: 2.1rem;
+      font-weight: 600;
+      line-height: 1.15;
+      margin: 14px 0 8px;
+    }
+
+    .type-scale {
+      margin-top: 24px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      overflow: hidden;
+    }
+
+    .type-row {
+      display: grid;
+      grid-template-columns: 160px 1fr 120px;
+      gap: 16px;
+      align-items: center;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .type-row:last-child { border-bottom: none; }
+
+    .type-meta {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* ---------------- Section 5: 5-Step Product Flow ---------------- */
+    .flow-steps-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 36px;
+      margin-top: 32px;
+    }
+
+    .flow-step {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 40px;
+      align-items: center;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 26px;
+      padding: 32px;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .flow-step.reverse {
+      grid-template-columns: 340px 1fr;
+    }
+
+    .flow-step.reverse .flow-copy {
+      order: 2;
+    }
+
+    .flow-step.reverse .phone-frame {
+      order: 1;
+    }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent-contrast);
+      background: var(--accent-soft);
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+    }
+
+    .flow-copy h3 {
+      font-family: var(--font-editorial);
+      font-size: 1.75rem;
+      line-height: 1.15;
+      margin-top: 14px;
+    }
+
+    .flow-copy p {
+      color: var(--text-secondary);
+      margin-top: 10px;
+      font-size: 0.94rem;
+    }
+
+    .flow-bullets {
+      list-style: none;
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .flow-bullets li {
+      font-size: 0.85rem;
+      color: var(--text-primary);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .flow-bullets li::before {
+      content: "•";
+      color: var(--accent-primary);
+      font-weight: 700;
+      font-size: 1.1rem;
+      line-height: 1.1;
+    }
+
+    /* Realistic Phone Frame */
+    .phone-frame {
+      width: 100%;
+      max-width: 340px;
+      margin: 0 auto;
+      background: #141416;
+      border-radius: var(--radius-phone);
+      padding: 10px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .phone-screen {
+      background: var(--bg-canvas);
+      border-radius: 28px;
+      min-height: 500px;
+      padding: 18px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .phone-notch {
+      width: 78px;
+      height: 18px;
+      border-radius: 99px;
+      background: #141416;
+      margin: 0 auto 14px;
+    }
+
+    .phone-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .phone-header-logo {
+      height: 22px;
+      width: auto;
+    }
+
+    /* Step 1 Archetype Cards */
+    .archetype-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .archetype-btn {
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 12px 10px;
+      text-align: left;
+      transition: all var(--duration-fast) var(--ease-spring);
+    }
+
+    .archetype-btn:first-child {
+      grid-column: span 2;
+    }
+
+    .archetype-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-primary);
+    }
+
+    .archetype-btn strong {
+      display: block;
+      font-size: 0.82rem;
+    }
+
+    .archetype-btn span {
+      display: block;
+      font-size: 0.68rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* Step 2 Interactive Avatar 2D/2.5D */
+    .avatar-stage {
+      position: relative;
+      background: linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-canvas) 100%);
+      border: 1px solid var(--border-subtle);
+      border-radius: 22px;
+      height: 330px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .avatar-stage svg {
+      width: 210px;
+      height: 310px;
+      overflow: visible;
+    }
+
+    .garment-layer {
+      transition: opacity 280ms var(--ease-spring), transform 360ms var(--ease-spring);
+      transform-origin: center center;
+      filter: var(--shadow-garment);
+    }
+
+    .garment-layer.hidden {
+      opacity: 0;
+      transform: scale(0.92) translateY(8px);
+      pointer-events: none;
+    }
+
+    .garment-layer.visible {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+
+    .avatar-chip-label {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      font-size: 0.64rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: var(--glass-bg);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--glass-border);
+      padding: 4px 9px;
+      border-radius: 99px;
+    }
+
+    .wardrobe-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 18px;
+    }
+
+    .garment-pill {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all var(--duration-fast) var(--ease-spring);
+    }
+
+    .garment-pill:hover {
+      border-color: var(--accent-primary);
+    }
+
+    .garment-pill.active {
+      background: var(--text-primary);
+      color: var(--text-inverse);
+      border-color: var(--text-primary);
+    }
+
+    .layer-readout {
+      margin-top: 12px;
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    /* Step 3 Detection Photo */
+    .photo-box {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      height: 330px;
+      background: #222;
+    }
+
+    .photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 25%;
+    }
+
+    .detect-tag {
+      position: absolute;
+      background: rgba(24, 24, 26, 0.78);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      font-size: 0.66rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 99px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .detect-tag i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #9FE0B7;
+      display: inline-block;
+    }
+
+    .detected-tray {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      margin-top: 10px;
+      padding-bottom: 4px;
+    }
+
+    .detected-chip {
+      flex: 0 0 auto;
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 10px;
+      background: var(--status-success-soft);
+      color: var(--status-success);
+    }
+
+    /* Step 4 Strava Share Card */
+    .share-preview {
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      height: 410px;
+      transition: all var(--duration-base) var(--ease-spring);
+    }
+
+    .share-preview.story-mode img.bg-photo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .share-preview.sticker-mode {
+      background-image:
+        linear-gradient(45deg, #d7d2ca 25%, transparent 25%),
+        linear-gradient(-45deg, #d7d2ca 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #d7d2ca 75%),
+        linear-gradient(-45deg, transparent 75%, #d7d2ca 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+      background-color: #ece8e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .share-preview.sticker-mode img.bg-photo {
+      display: none;
+    }
+
+    .sticker-overlay {
+      position: absolute;
+      right: 18px;
+      top: 50%;
+      transform: translateY(-50%);
+      text-align: right;
+      color: #FFFFFF;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .share-preview.sticker-mode .sticker-overlay {
+      position: relative;
+      right: auto;
+      top: auto;
+      transform: none;
+      align-items: center;
+      text-align: center;
+      background: rgba(24, 24, 26, 0.28);
+      padding: 22px 26px;
+      border-radius: 22px;
+      border: 1px dashed rgba(255, 255, 255, 0.6);
+    }
+
+    .sticker-metric-label {
+      font-size: 0.62rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      font-weight: 700;
+      opacity: 0.92;
+    }
+
+    .sticker-metric-val {
+      font-family: var(--font-editorial);
+      font-size: 1.45rem;
+      font-weight: 600;
+      line-height: 1.05;
+    }
+
+    .sticker-logo {
+      height: 30px;
+      width: auto;
+      margin-top: 4px;
+    }
+
+    /* Step 5 Weather + WhatsApp B2B2C */
+    .weather-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: var(--status-sun-soft);
+      color: #825D20;
+      padding: 5px 10px;
+      border-radius: 99px;
+    }
+
+    .boutique-item-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      gap: 8px;
+    }
+
+    .wa-msg-preview {
+      margin-top: 12px;
+      background: var(--bg-surface);
+      border-left: 3px solid var(--status-whatsapp);
+      border-radius: 0 12px 12px 0;
+      padding: 10px 12px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    /* ---------------- Section 6: Layer Map ---------------- */
+    .layer-stack {
+      margin-top: 28px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .layer-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .layer-z {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--accent-primary);
+    }
+
+    .layer-card strong { font-size: 0.9rem; }
+    .layer-card span { font-size: 0.78rem; color: var(--text-secondary); }
+
+    /* ---------------- Section 7: UI Kit ---------------- */
+    .kit-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+      margin-top: 28px;
+    }
+
+    .kit-panel {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      padding: 24px;
+    }
+
+    .kit-panel h4 {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 11px 20px;
+      border-radius: var(--radius-pill);
+      font-size: 0.84rem;
+      font-weight: 600;
+      transition: all var(--duration-fast) var(--ease-spring);
+    }
+
+    .btn-primary {
+      background: var(--text-primary);
+      color: var(--text-inverse);
+    }
+    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+    .btn-accent {
+      background: var(--accent-primary);
+      color: #FFFFFF;
+    }
+    .btn-accent:hover { background: var(--accent-primary-hover); }
+
+    .btn-outline {
+      border: 1.5px solid var(--border-strong);
+      color: var(--text-primary);
+    }
+    .btn-outline:hover { background: var(--bg-surface); }
+
+    .btn-wa {
+      background: var(--status-whatsapp);
+      color: #FFFFFF;
+    }
+    .btn-wa:hover { background: var(--status-whatsapp-hover); }
+
+    .btn-full {
+      width: 100%;
+      margin-top: auto;
+    }
+
+    .garment-cards-demo {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .g-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .g-thumb {
+      height: 76px;
+      border-radius: 12px;
+      background: var(--bg-elevated);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+    }
+
+    .g-card strong { font-size: 0.78rem; }
+    .g-card span { font-size: 0.68rem; color: var(--text-secondary); }
+
+    .bottom-nav-demo {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: 24px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      margin-top: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.65rem;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .nav-item.active {
+      color: var(--text-primary);
+    }
+
+    .nav-cam-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      color: var(--text-inverse);
+      font-size: 1.2rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: -18px;
+      box-shadow: var(--shadow-md);
+      border: 3px solid var(--bg-elevated);
+    }
+
+    /* ---------------- Footer & Toast ---------------- */
+    footer {
+      padding: 40px 0 60px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 0.82rem;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--text-primary);
+      color: var(--text-inverse);
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      font-size: 0.8rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 220ms var(--ease-spring);
+      z-index: 400;
+      box-shadow: var(--shadow-md);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ---------------- Responsive ---------------- */
+    @media (max-width: 960px) {
+      .hero,
+      .logo-grid,
+      .type-grid,
+      .kit-grid,
+      .flow-step,
+      .flow-step.reverse {
+        grid-template-columns: 1fr;
+      }
+
+      .flow-step.reverse .flow-copy { order: 1; }
+      .flow-step.reverse .phone-frame { order: 2; }
+
+      .rules-strip { grid-template-columns: 1fr; }
+      .type-row { grid-template-columns: 1fr; gap: 4px; }
+      .topbar-nav { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sticky Interactive Controls -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-brand">
+        <span class="topbar-title" id="topbarBrandName">me Fly</span>
+        <span class="badge badge-accent">Oficial · Terracotta Claro</span>
+      </div>
+
+      <nav class="topbar-nav" aria-label="Secciones">
+        <a href="#logos">Logos</a>
+        <a href="#colores">Colores</a>
+        <a href="#tipografia">Tipografía</a>
+        <a href="#flujo">Cómo Funciona</a>
+        <a href="#capas">Avatar 2.5D</a>
+        <a href="#componentes">UI Kit</a>
+      </nav>
+
+      <div class="controls">
+        <!-- Brand Switcher -->
+        <div class="seg-group" role="group" aria-label="Elegir logo">
+          <button class="seg-btn active" data-brand-switch="fly">me Fly</button>
+          <button class="seg-btn" data-brand-switch="flow">me Flow</button>
+        </div>
+
+        <!-- Accent Switcher -->
+        <div class="seg-group" role="group" aria-label="Elegir acento">
+          <button class="seg-btn active" data-accent-switch="terracotta" title="Blush Terracotta">
+            <span class="swatch-dot" style="background:#C98A7E;"></span> Terracotta
+          </button>
+          <button class="seg-btn" data-accent-switch="champagne" title="Champagne Espresso">
+            <span class="swatch-dot" style="background:#B08D57;"></span> Champagne
+          </button>
+          <button class="seg-btn" data-accent-switch="mauve" title="Soft Mauve">
+            <span class="swatch-dot" style="background:#9D8CA1;"></span> Mauve
+          </button>
+        </div>
+
+        <!-- Theme Switcher -->
+        <div class="seg-group" role="group" aria-label="Tema claro u oscuro">
+          <button class="seg-btn active" data-theme-switch="light">Claro</button>
+          <button class="seg-btn" data-theme-switch="dark">Oscuro</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. PORTADA EDITORIAL -->
+    <section class="hero" id="inicio">
+      <div>
+        <span class="overline">Editorial Minimalist · Everyday Chic</span>
+        <div class="hero-logo-wrap">
+          <img
+            src="../assets/brand/logo-me-fly.jpg"
+            alt="Logo activo"
+            class="brand-logo-img active-logo-sync"
+          />
+        </div>
+        <h1 class="hero-headline">
+          Tu armario, sin fricción. <em>Estilo diario.</em>
+        </h1>
+        <p class="hero-sub">
+          Guía visual viva y sistema de diseño para la app de clóset virtual inteligente:
+          prueba en vivo cómo cambia la identidad entre <strong>me Fly</strong> y <strong>me Flow</strong>,
+          las 3 paletas de acento y el recorrido completo con <strong>Avatar 2D/2.5D por capas</strong>.
+        </p>
+        <div class="pill-row">
+          <span class="meta-pill">Avatar 2D/2.5D · 0 GB VRAM</span>
+          <span class="meta-pill">1 Foto → Todas las Prendas</span>
+          <span class="meta-pill">Share Card estilo Strava</span>
+          <span class="meta-pill">B2B2C · WhatsApp LATAM</span>
+        </div>
+      </div>
+
+      <aside class="hero-pillars">
+        <div class="pillar-item">
+          <div class="pillar-num">1</div>
+          <div>
+            <h4>Inicio en &lt; 60 segundos</h4>
+            <p>Arquetipo de Estilo en 1 toque + Armario Semilla pre-cargado. Sin medidas corporales ni foto obligatoria.</p>
+          </div>
+        </div>
+        <div class="pillar-item">
+          <div class="pillar-num">2</div>
+          <div>
+            <h4>Extracción en 1 sola selfie</h4>
+            <p>Recortes 2D limpios automáticos de top, abrigo, inferior, calzado y accesorios desde una única toma.</p>
+          </div>
+        </div>
+        <div class="pillar-item">
+          <div class="pillar-num">3</div>
+          <div>
+            <h4>Loop viral gratuito</h4>
+            <p>La misma selfie se vuelve una Share Card 9:16 o Sticker PNG transparente para IG Stories y TikTok.</p>
+          </div>
+        </div>
+        <div class="pillar-item">
+          <div class="pillar-num">4</div>
+          <div>
+            <h4>Puente directo a boutiques</h4>
+            <p>Las tiendas suben fotos normales 2D en minutos y cierran conjuntos completos con “Pedir por WhatsApp”.</p>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- 2. LOGOS Y APLICACIONES -->
+    <section id="logos">
+      <span class="overline">01 · Identidad de Marca</span>
+      <h2 class="section-title">Comparativa de logos: me Fly vs. me Flow</h2>
+      <p class="section-lead">
+        En ambos casos, el activo principal es la <strong>silueta del vestido sustituyendo a la letra “l”</strong>.
+        Compáralos sobre los fondos reales del producto y en tamaño ícono de app.
+      </p>
+
+      <div class="logo-grid">
+        <!-- Card me Fly -->
+        <article class="logo-card selected-brand" id="cardFly">
+          <div class="logo-card-head">
+            <h3>me Fly</h3>
+            <span class="badge badge-accent">Mejor legibilidad pequeña</span>
+          </div>
+          <div class="logo-surfaces">
+            <div class="surface-box surface-ivory">
+              <img src="../assets/brand/logo-me-fly.jpg" alt="me Fly en Ivory Silk" />
+              <span class="surface-label">Ivory Silk #FAF8F5</span>
+            </div>
+            <div class="surface-box surface-alabaster">
+              <img src="../assets/brand/logo-me-fly.jpg" alt="me Fly en Warm Alabaster" />
+              <span class="surface-label">Alabaster #F2EDE6</span>
+            </div>
+            <div class="surface-box surface-obsidian">
+              <img src="../assets/brand/logo-me-fly.jpg" alt="me Fly blanco sobre negro" class="brand-logo-white" />
+              <span class="surface-label">Sobre foto / oscuro</span>
+            </div>
+            <div class="surface-box surface-alabaster">
+              <div class="app-icon-preview">
+                <img src="../assets/brand/logo-me-fly.jpg" alt="Ícono app me Fly" />
+              </div>
+              <span class="surface-label">Ícono App 64px</span>
+            </div>
+          </div>
+          <p class="logo-notes">
+            <strong>Fortaleza:</strong> Trazo grueso redondeado y compacto; vestido con lazo lateral.
+            Mantiene gran contraste en tamaños pequeños, favicons y marca de agua sobre fotos.
+          </p>
+        </article>
+
+        <!-- Card me Flow -->
+        <article class="logo-card" id="cardFlow">
+          <div class="logo-card-head">
+            <h3>me Flow</h3>
+            <span class="badge">Aire editorial suave</span>
+          </div>
+          <div class="logo-surfaces">
+            <div class="surface-box surface-ivory">
+              <img src="../assets/brand/logo-me-flow.jpg" alt="me Flow en Ivory Silk" />
+              <span class="surface-label">Ivory Silk #FAF8F5</span>
+            </div>
+            <div class="surface-box surface-alabaster">
+              <img src="../assets/brand/logo-me-flow.jpg" alt="me Flow en Warm Alabaster" />
+              <span class="surface-label">Alabaster #F2EDE6</span>
+            </div>
+            <div class="surface-box surface-obsidian">
+              <img src="../assets/brand/logo-me-flow.jpg" alt="me Flow blanco sobre negro" class="brand-logo-white" />
+              <span class="surface-label">Sobre foto / oscuro</span>
+            </div>
+            <div class="surface-box surface-alabaster">
+              <div class="app-icon-preview">
+                <img src="../assets/brand/logo-me-flow.jpg" alt="Ícono app me Flow" />
+              </div>
+              <span class="surface-label">Ícono App 64px</span>
+            </div>
+          </div>
+          <p class="logo-notes">
+            <strong>Consideración:</strong> Trazo fino y vestido estilizado con lazo central. Se siente muy ligero,
+            pero en 64px o sobre fotos complejas conviene crear una versión óptica ligeramente más gruesa.
+          </p>
+        </article>
+      </div>
+
+      <div class="rules-strip">
+        <div class="rule-box">
+          <strong>Isotipo independiente</strong>
+          <p>El vestido solo funciona como loader al procesar fotos, favicon y sello minimalista.</p>
+        </div>
+        <div class="rule-box">
+          <strong>Versión sobre fotografía</strong>
+          <p>En Share Cards usar siempre en blanco puro (#FFFFFF) con sombra suave opcional para legibilidad.</p>
+        </div>
+        <div class="rule-box">
+          <strong>Área de respeto</strong>
+          <p>Mantener espacio libre equivalente al ancho del lazo del vestido alrededor de todo el logo.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. PALETA DE COLORES -->
+    <section id="colores">
+      <span class="overline">02 · Color Tokens</span>
+      <h2 class="section-title">Paleta cálida para que la ropa sea la protagonista</h2>
+      <p class="section-lead">
+        Haz clic en cualquier tarjeta para copiar su código HEX. Usa la barra superior para probar en vivo
+        <strong>Blush Terracotta</strong>, <strong>Champagne Espresso</strong> y <strong>Soft Mauve</strong>.
+      </p>
+
+      <div class="palette-group-title">Base neutra editorial</div>
+      <div class="swatch-grid">
+        <button class="swatch-card" data-copy="#FAF8F5">
+          <div class="swatch-color" style="background:#FAF8F5;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Ivory Silk</span>
+            <span class="swatch-hex">#FAF8F5</span>
+            <span class="swatch-role">Fondo canvas / escenario avatar</span>
+          </div>
+        </button>
+        <button class="swatch-card" data-copy="#F2EDE6">
+          <div class="swatch-color" style="background:#F2EDE6;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Warm Alabaster</span>
+            <span class="swatch-hex">#F2EDE6</span>
+            <span class="swatch-role">Tarjetas de prenda y chips</span>
+          </div>
+        </button>
+        <button class="swatch-card" data-copy="#D8CCBC">
+          <div class="swatch-color" style="background:#D8CCBC;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Linen Sand</span>
+            <span class="swatch-hex">#D8CCBC</span>
+            <span class="swatch-role">Bordes finos y divisores</span>
+          </div>
+        </button>
+        <button class="swatch-card" data-copy="#18181A">
+          <div class="swatch-color" style="background:#18181A;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Obsidian Ink</span>
+            <span class="swatch-hex">#18181A</span>
+            <span class="swatch-role">Texto principal y botones CTA</span>
+          </div>
+        </button>
+        <button class="swatch-card" data-copy="#6E6A66">
+          <div class="swatch-color" style="background:#6E6A66;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Stone Grey</span>
+            <span class="swatch-hex">#6E6A66</span>
+            <span class="swatch-role">Subtítulos y metadatos</span>
+          </div>
+        </button>
+      </div>
+
+      <div class="palette-group-title">Acento de marca (activo arriba)</div>
+      <div class="swatch-grid">
+        <button class="swatch-card" id="activeAccentCard" data-copy="#C98A7E">
+          <div class="swatch-color" style="background:var(--accent-primary);"></div>
+          <div class="swatch-info">
+            <span class="swatch-name" id="activeAccentName">Blush Terracotta</span>
+            <span class="swatch-hex" id="activeAccentHex">#C98A7E</span>
+            <span class="swatch-role">Acento principal, estados activos</span>
+          </div>
+        </button>
+        <button class="swatch-card" id="activeAccentSoftCard" data-copy="#F0DDD8">
+          <div class="swatch-color" style="background:var(--accent-soft);"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Tint suave</span>
+            <span class="swatch-hex" id="activeAccentSoftHex">#F0DDD8</span>
+            <span class="swatch-role">Badges, pills y selección sutil</span>
+          </div>
+        </button>
+      </div>
+
+      <div class="palette-group-title">Semánticos (clima, confirmación y B2B2C)</div>
+      <div class="swatch-grid">
+        <button class="swatch-card" data-copy="#5E8B73">
+          <div class="swatch-color" style="background:#5E8B73;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Sage Success</span>
+            <span class="swatch-hex">#5E8B73</span>
+            <span class="swatch-role">Prenda guardada / confirmada</span>
+          </div>
+        </button>
+        <button class="swatch-card" data-copy="#2F7D57">
+          <div class="swatch-color" style="background:#2F7D57;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">WhatsApp Editorial</span>
+            <span class="swatch-hex">#2F7D57</span>
+            <span class="swatch-role">Botón “Pedir por WhatsApp”</span>
+          </div>
+        </button>
+        <button class="swatch-card" data-copy="#D9A45B">
+          <div class="swatch-color" style="background:#D9A45B;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Warm Amber</span>
+            <span class="swatch-hex">#D9A45B</span>
+            <span class="swatch-role">Clima soleado / cálido</span>
+          </div>
+        </button>
+        <button class="swatch-card" data-copy="#647C94">
+          <div class="swatch-color" style="background:#647C94;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Slate Rain</span>
+            <span class="swatch-hex">#647C94</span>
+            <span class="swatch-role">Lluvia / frío / capas</span>
+          </div>
+        </button>
+        <button class="swatch-card" data-copy="#B85A5A">
+          <div class="swatch-color" style="background:#B85A5A;"></div>
+          <div class="swatch-info">
+            <span class="swatch-name">Muted Crimson</span>
+            <span class="swatch-hex">#B85A5A</span>
+            <span class="swatch-role">Eliminar / alertas</span>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- 4. TIPOGRAFÍA -->
+    <section id="tipografia">
+      <span class="overline">03 · Sistema Tipográfico</span>
+      <h2 class="section-title">Contraste entre revista editorial y claridad móvil</h2>
+      <p class="section-lead">
+        Derivado directamente de tu maqueta de Share Card: etiquetas limpias en mayúsculas con
+        <em>tracking</em> amplio combinadas con una serif expresiva para nombres de looks y métricas.
+      </p>
+
+      <div class="type-grid">
+        <div class="type-card">
+          <span class="overline">Display &amp; Share Cards (Serif)</span>
+          <div class="type-sample-serif">Casual Chic</div>
+          <p style="font-size:0.85rem; color:var(--text-secondary);">
+            <strong>Playfair Display</strong> — Alternativas: <em>Cormorant Garamond</em>, <em>Instrument Serif</em>.
+            Aporta feminidad y estética de lookbook en títulos principales y métricas sobre fotografía.
+          </p>
+        </div>
+        <div class="type-card">
+          <span class="overline">Interfaz &amp; Etiquetas (Sans)</span>
+          <div class="type-sample-sans">Tu estilo, cada día</div>
+          <p style="font-size:0.85rem; color:var(--text-secondary);">
+            <strong>Plus Jakarta Sans</strong> — Alternativa: <em>DM Sans</em>.
+            Sus formas geométricas limpias y amables dialogan con los remates redondeados de <strong>me Fly / me Flow</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="type-scale">
+        <div class="type-row">
+          <span class="type-meta">Share Metric</span>
+          <span style="font-family:var(--font-editorial); font-size:2.2rem; font-weight:600; line-height:1.05;">Urbano · 3</span>
+          <span class="type-meta">40px / 600</span>
+        </div>
+        <div class="type-row">
+          <span class="type-meta">H1 Pantalla</span>
+          <span style="font-family:var(--font-editorial); font-size:1.75rem; font-weight:600;">Tu armario hoy</span>
+          <span class="type-meta">28px / 600</span>
+        </div>
+        <div class="type-row">
+          <span class="type-meta">H2 Sección</span>
+          <span style="font-size:1.125rem; font-weight:600;">Combinaciones para 22°C</span>
+          <span class="type-meta">18px / 600</span>
+        </div>
+        <div class="type-row">
+          <span class="type-meta">Body</span>
+          <span style="font-size:0.9375rem;">Hoy pide capas ligeras: tu pantalón beige combina perfecto con tenis blancos.</span>
+          <span class="type-meta">15px / 400</span>
+        </div>
+        <div class="type-row">
+          <span class="type-meta">Overline / Label</span>
+          <span style="font-size:0.6875rem; font-weight:700; letter-spacing:0.14em; text-transform:uppercase;">Look · Prendas · Estilo</span>
+          <span class="type-meta">11px / 700</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. CÓMO FUNCIONA (FLUJO INTERACTIVO EN 5 PASOS) -->
+    <section id="flujo">
+      <span class="overline">04 · Experiencia del Producto</span>
+      <h2 class="section-title">Cómo funciona y cómo se ve cada paso</h2>
+      <p class="section-lead">
+        El flujo completo de punta a punta: desde entrar sin fricción en menos de 60 segundos hasta
+        vestir el <strong>Avatar 2D/2.5D en vivo</strong>, compartir estilo Strava y cerrar ventas por WhatsApp.
+      </p>
+
+      <div class="flow-steps-wrap">
+        <!-- PASO 1 -->
+        <div class="flow-step">
+          <div class="flow-copy">
+            <span class="step-badge">Paso 1 · Onboarding &lt; 60s</span>
+            <h3>Elige tu Arquetipo en 1 toque</h3>
+            <p>
+              Para evitar el abandono por <em>armario vacío</em> y no generar incomodidad pidiendo medidas
+              corporales exactas ni selfies obligatorias al inicio, la usuaria entra eligiendo su vibra.
+            </p>
+            <ul class="flow-bullets">
+              <li>Sin formularios largos ni cámara obligatoria al abrir la app.</li>
+              <li>Carga automática del <strong>Armario Semilla 2D</strong> (~12–15 básicos).</li>
+              <li>Primera recompensa visual inmediata antes del primer minuto.</li>
+            </ul>
+          </div>
+          <div class="phone-frame">
+            <div class="phone-screen">
+              <div class="phone-notch"></div>
+              <div class="phone-header">
+                <img src="../assets/brand/logo-me-fly.jpg" alt="Logo" class="brand-logo-img active-logo-sync phone-header-logo" />
+                <span class="badge">1 / 1</span>
+              </div>
+              <p class="overline" style="margin-top:6px;">Empieza sin esfuerzo</p>
+              <h4 style="font-family:var(--font-editorial); font-size:1.35rem; line-height:1.15; margin-top:4px;">
+                ¿Qué estilo se parece más a ti?
+              </h4>
+              <p style="font-size:0.74rem; color:var(--text-secondary); margin-top:4px;">
+                Cargamos básicos para que juegues al instante. Después los cambias por tu ropa real.
+              </p>
+
+              <div class="archetype-list" id="archetypeList">
+                <button class="archetype-btn active" data-arch="Casual Chic">
+                  <strong>Casual Chic</strong>
+                  <span>Tops neutros, blazer, tenis blancos</span>
+                </button>
+                <button class="archetype-btn" data-arch="Urbano Minimal">
+                  <strong>Urbano Minimal</strong>
+                  <span>Cortes rectos, negro, piedra</span>
+                </button>
+                <button class="archetype-btn" data-arch="Oficina Moderna">
+                  <strong>Oficina Moderna</strong>
+                  <span>Sastrería suave, mocasines</span>
+                </button>
+                <button class="archetype-btn" data-arch="Boho Cálido">
+                  <strong>Boho Cálido</strong>
+                  <span>Vestidos fluidos, tonos tierra</span>
+                </button>
+                <button class="archetype-btn" data-arch="Streetwear">
+                  <strong>Streetwear</strong>
+                  <span>Capas oversize, denim amplio</span>
+                </button>
+              </div>
+
+              <button class="btn-pill btn-primary btn-full" id="archContinueBtn">
+                Ver mi armario Casual Chic →
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PASO 2: INTERACTIVE AVATAR 2D/2.5D -->
+        <div class="flow-step reverse">
+          <div class="flow-copy">
+            <span class="step-badge">Paso 2 · Probador Vivo (¡Pruébalo!)</span>
+            <h3>Avatar 2D/2.5D interactivo por capas</h3>
+            <p>
+              Haz clic en las prendas para vestir o desvestir el figurín en tiempo real. Con sombras
+              suaves por capa y micro-animaciones logramos una sensación viva y elegante con
+              <strong>0 GB de VRAM</strong> y costo de servidor prácticamente cero.
+            </p>
+            <div class="wardrobe-toggles" id="wardrobeToggles">
+              <button class="garment-pill active" data-layer="top">Top Blanco</button>
+              <button class="garment-pill active" data-layer="pants">Pantalón Beige</button>
+              <button class="garment-pill" data-layer="jeans">Jeans Rectos</button>
+              <button class="garment-pill" data-layer="dress">Vestido Negro</button>
+              <button class="garment-pill" data-layer="blazer">Blazer Camel</button>
+              <button class="garment-pill active" data-layer="shoes">Tenis Blancos</button>
+              <button class="garment-pill active" data-layer="bag">Bolso Hombro</button>
+              <button class="garment-pill active" data-layer="glasses">Gafas Sol</button>
+            </div>
+            <div class="layer-readout" id="layerReadout">
+              Capas activas (z-index): silueta(20) · tenis(30) · pantalon(40) · top(50) · bolso(75) · gafas(80)
+            </div>
+          </div>
+
+          <div class="phone-frame">
+            <div class="phone-screen">
+              <div class="phone-notch"></div>
+              <div class="phone-header">
+                <span class="weather-pill">☀ 22°C · Soleado</span>
+                <span class="badge badge-accent" id="avatarCountBadge">5 prendas</span>
+              </div>
+
+              <div class="avatar-stage">
+                <span class="avatar-chip-label">2D / 2.5D · 0 GB VRAM</span>
+                <!-- Editorial layered SVG Avatar -->
+                <svg viewBox="0 0 220 340" aria-label="Avatar editorial interactivo por capas">
+                  <defs>
+                    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stop-color="#18181A" stop-opacity="0.16" />
+                      <stop offset="100%" stop-color="#18181A" stop-opacity="0" />
+                    </radialGradient>
+                  </defs>
+
+                  <!-- z-10 Floor Shadow -->
+                  <ellipse cx="110" cy="316" rx="54" ry="9" fill="url(#floorShadow)" />
+
+                  <!-- z-20 Base Editorial Silhouette -->
+                  <g id="layer-body">
+                    <!-- Hair hint behind -->
+                    <path d="M90 36 C86 58, 86 72, 92 84 C98 76, 122 76, 128 84 C134 72, 134 58, 130 36 C126 20, 94 20, 90 36Z"
+                          fill="#6E6A66" opacity="0.28" />
+                    <!-- Head -->
+                    <ellipse cx="110" cy="48" rx="18" ry="22" fill="#E3DAD0" stroke="#7D7872" stroke-width="1.4" />
+                    <!-- Neck -->
+                    <rect x="103" y="68" width="14" height="16" rx="6" fill="#E3DAD0" stroke="#7D7872" stroke-width="1.2" />
+                    <!-- Torso & Arms & Legs -->
+                    <path d="M84 88 C92 82, 128 82, 136 88 L151 142 C153 150, 145 154, 141 148 L131 114
+                             L128 164 C133 176, 133 190, 130 220 L127 296 C127 302, 117 302, 116 296 L112 204
+                             L108 204 L104 296 C103 302, 93 302, 93 296 L90 220 C87 190, 87 176, 92 164 L89 114
+                             L79 148 C75 154, 67 150, 69 142 Z"
+                          fill="#E3DAD0" stroke="#7D7872" stroke-width="1.4" stroke-linejoin="round" />
+                  </g>
+
+                  <!-- z-30 Calzado: Tenis Blancos -->
+                  <g id="layer-shoes" class="garment-layer visible">
+                    <path d="M84 294 C84 289, 98 289, 102 296 L104 307 C104 311, 80 311, 79 306 C79 302, 83 299, 84 294Z"
+                          fill="#FFFFFF" stroke="#BDB6AD" stroke-width="1.3" />
+                    <path d="M80 305 L103 305" stroke="#D8CCBC" stroke-width="2" />
+                    <path d="M136 294 C136 289, 122 289, 118 296 L116 307 C116 311, 140 311, 141 306 C141 302, 137 299, 136 294Z"
+                          fill="#FFFFFF" stroke="#BDB6AD" stroke-width="1.3" />
+                    <path d="M117 305 L140 305" stroke="#D8CCBC" stroke-width="2" />
+                  </g>
+
+                  <!-- z-40 Inferior A: Pantalón Beige Wide-Leg -->
+                  <g id="layer-pants" class="garment-layer visible">
+                    <path d="M89 156 L131 156 L142 292 L114 292 L110 198 L106 292 L78 292 Z"
+                          fill="#D7C3A5" stroke="#B69F7F" stroke-width="1.3" stroke-linejoin="round" />
+                    <path d="M89 164 L131 164" stroke="#B69F7F" stroke-width="1.2" />
+                    <path d="M100 165 L96 286 M120 165 L124 286" stroke="#BEA788" stroke-width="1" opacity="0.65" />
+                  </g>
+
+                  <!-- z-40 Inferior B: Jeans Rectos -->
+                  <g id="layer-jeans" class="garment-layer hidden">
+                    <path d="M89 156 L131 156 L135 292 L113 292 L110 196 L107 292 L85 292 Z"
+                          fill="#5B7896" stroke="#425971" stroke-width="1.3" stroke-linejoin="round" />
+                    <path d="M89 164 L131 164 M110 164 L110 182" stroke="#425971" stroke-width="1.3" />
+                    <path d="M98 168 L96 286 M122 168 L124 286" stroke="#7A97B5" stroke-width="1" opacity="0.6" />
+                  </g>
+
+                  <!-- z-50 Top Base: Tank Blanco -->
+                  <g id="layer-top" class="garment-layer visible">
+                    <path d="M93 84 L99 84 C100 100, 120 100, 121 84 L127 84 L130 142 L90 142 Z"
+                          fill="#FFFFFF" stroke="#CBC4BC" stroke-width="1.3" stroke-linejoin="round" />
+                  </g>
+
+                  <!-- z-55 Vestido Negro (guiño al isotipo del logo) -->
+                  <g id="layer-dress" class="garment-layer hidden">
+                    <path d="M86 86 L98 86 C100 100, 120 100, 122 86 L134 86 L139 108 L128 112 L127 148
+                             L150 238 C126 248, 94 248, 70 238 L93 148 L92 112 L81 108 Z"
+                          fill="#1F1F22" stroke="#18181A" stroke-width="1.2" stroke-linejoin="round" />
+                    <path d="M93 148 L127 148" stroke="#FAF8F5" stroke-width="2.2" />
+                    <!-- Tiny side bow -->
+                    <path d="M120 148 L126 144 M120 148 L126 154 M120 148 L118 162" stroke="#FAF8F5" stroke-width="1.6" stroke-linecap="round" />
+                    <path d="M100 156 L89 238 M110 156 L110 242 M120 156 L131 238" stroke="#FAF8F5" stroke-width="1" opacity="0.35" />
+                  </g>
+
+                  <!-- z-60 Abrigo: Blazer Camel -->
+                  <g id="layer-blazer" class="garment-layer hidden">
+                    <path d="M81 86 L98 84 L103 142 L96 196 L79 194 L83 122 L73 162 L63 158 Z"
+                          fill="#C09A74" stroke="#9B7755" stroke-width="1.2" stroke-linejoin="round" />
+                    <path d="M139 86 L122 84 L117 142 L124 196 L141 194 L137 122 L147 162 L157 158 Z"
+                          fill="#C09A74" stroke="#9B7755" stroke-width="1.2" stroke-linejoin="round" />
+                    <path d="M98 84 L104 128 M122 84 L116 128" stroke="#8C6B4B" stroke-width="1.2" />
+                  </g>
+
+                  <!-- z-75 Bolso Hombro -->
+                  <g id="layer-bag" class="garment-layer visible">
+                    <path d="M84 90 C72 114, 72 140, 76 156" fill="none" stroke="#8D7A68" stroke-width="2.5" stroke-linecap="round" />
+                    <rect x="61" y="152" width="28" height="22" rx="7" fill="#C6B5A3" stroke="#8D7A68" stroke-width="1.3" />
+                    <path d="M63 160 C70 165, 80 165, 87 160" fill="none" stroke="#8D7A68" stroke-width="1.2" />
+                  </g>
+
+                  <!-- z-80 Gafas de sol -->
+                  <g id="layer-glasses" class="garment-layer visible">
+                    <ellipse cx="103" cy="46" rx="6.2" ry="4.8" fill="#18181A" stroke="#18181A" stroke-width="1" />
+                    <ellipse cx="117" cy="46" rx="6.2" ry="4.8" fill="#18181A" stroke="#18181A" stroke-width="1" />
+                    <path d="M109 45 L111 45 M96.5 45 L92 43 M123.5 45 L128 43" stroke="#18181A" stroke-width="1.6" stroke-linecap="round" />
+                    <path d="M100 44 L103 43 M114 44 L117 43" stroke="#FFFFFF" stroke-width="1" opacity="0.5" stroke-linecap="round" />
+                  </g>
+                </svg>
+              </div>
+
+              <div class="bottom-nav-demo">
+                <div class="nav-item active"><span>Inicio</span></div>
+                <div class="nav-item"><span>Armario</span></div>
+                <div class="nav-cam-btn">+</div>
+                <div class="nav-item"><span>Looks</span></div>
+                <div class="nav-item"><span>Perfil</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PASO 3: EXTRACCIÓN EN 1 FOTO -->
+        <div class="flow-step">
+          <div class="flow-copy">
+            <span class="step-badge">Paso 3 · Extracción 1 Foto</span>
+            <h3>Una selfie llena tu armario entero</h3>
+            <p>
+              Cuando quieras sumar ropa real, solo subes una foto de cuerpo completo. El pipeline
+              serverless (VLM + segmentación 2D bajo demanda) separa todas las piezas y te pide
+              confirmar en <strong>3 segundos</strong>.
+            </p>
+            <ul class="flow-bullets">
+              <li>Tops, chaquetas/abrigos, pantalones/faldas, vestidos y calzado.</li>
+              <li>Accesorios incluidos: bolsos, gafas, bufandas y gorras.</li>
+              <li>Costo GPU estricto por foto procesada (sin servidores encendidos 24/7).</li>
+            </ul>
+          </div>
+          <div class="phone-frame">
+            <div class="phone-screen">
+              <div class="phone-notch"></div>
+              <div class="phone-header">
+                <span style="font-size:0.78rem; font-weight:700;">5 prendas detectadas</span>
+                <span class="badge badge-accent">1 foto</span>
+              </div>
+
+              <div class="photo-box">
+                <img src="../assets/brand/ref-share-card.jpg" alt="Ejemplo detección multiprenda" />
+                <span class="detect-tag" style="top:24%; left:10%;"><i></i> Gafas</span>
+                <span class="detect-tag" style="top:38%; left:8%;"><i></i> Bolso</span>
+                <span class="detect-tag" style="top:42%; right:30%;"><i></i> Top blanco</span>
+                <span class="detect-tag" style="top:64%; left:12%;"><i></i> Wide-leg beige</span>
+                <span class="detect-tag" style="bottom:8%; left:18%;"><i></i> Tenis blancos</span>
+              </div>
+
+              <div class="detected-tray">
+                <span class="detected-chip">✓ Top</span>
+                <span class="detected-chip">✓ Pantalón</span>
+                <span class="detected-chip">✓ Tenis</span>
+                <span class="detected-chip">✓ Bolso</span>
+                <span class="detected-chip">✓ Gafas</span>
+              </div>
+
+              <button class="btn-pill btn-primary btn-full">Guardar 5 prendas en mi armario</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PASO 4: STRAVA SHARE CARD -->
+        <div class="flow-step reverse">
+          <div class="flow-copy">
+            <span class="step-badge">Paso 4 · Loop Viral estilo Strava</span>
+            <h3>La misma selfie genera tu Share Card</h3>
+            <p>
+              Las etiquetas de la tarjeta cambian <strong>dinámicamente según cada look</strong>
+              (los textos de ejemplo no son fijos). Genera una <strong>Story 9:16</strong> o un
+              <strong>Sticker PNG transparente</strong> para Instagram o TikTok.
+            </p>
+            <div class="seg-group" style="margin-top:16px;">
+              <button class="seg-btn active" id="modeStoryBtn">Story 9:16</button>
+              <button class="seg-btn" id="modeStickerBtn">Sticker PNG Transparente</button>
+            </div>
+            <div class="pill-row" style="margin-top:12px;" id="sharePresetRow">
+              <button class="garment-pill active" data-look="Casual Chic" data-count="3" data-style="Urbano">Casual Chic</button>
+              <button class="garment-pill" data-look="Minimalista" data-count="4" data-style="Diario">Minimalista</button>
+              <button class="garment-pill" data-look="Oficina" data-count="5" data-style="Sastrería">Oficina</button>
+              <button class="garment-pill" data-look="Noche" data-count="3" data-style="Elegante">Noche</button>
+            </div>
+            <p style="font-size:0.78rem; color:var(--text-secondary); margin-top:10px;">
+              Publicidad orgánica gratuita: cada tarjeta compartida incluye discretamente el sello
+              <strong class="brand-name-sync">me Fly</strong> · <em>estilo diario</em>.
+            </p>
+          </div>
+          <div class="phone-frame">
+            <div class="phone-screen" style="padding:10px;">
+              <div class="share-preview story-mode" id="sharePreview">
+                <img src="../assets/brand/ref-share-card.jpg" alt="Share card 9:16" class="bg-photo" />
+                <div class="sticker-overlay">
+                  <div>
+                    <div class="sticker-metric-label">Look</div>
+                    <div class="sticker-metric-val" id="shareLookVal">Casual Chic</div>
+                  </div>
+                  <div>
+                    <div class="sticker-metric-label">Prendas</div>
+                    <div class="sticker-metric-val" id="shareCountVal">3</div>
+                  </div>
+                  <div>
+                    <div class="sticker-metric-label">Estilo</div>
+                    <div class="sticker-metric-val" id="shareStyleVal">Urbano</div>
+                  </div>
+                  <img src="../assets/brand/logo-me-fly.jpg" alt="Marca" class="brand-logo-white active-logo-sync sticker-logo" />
+                  <span style="font-size:0.65rem; letter-spacing:0.06em;">estilo diario</span>
+                </div>
+              </div>
+              <button class="btn-pill btn-accent btn-full" style="margin-top:10px;">
+                Compartir en Instagram Stories
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PASO 5: ESTILISTA DIARIO (CORE B2C) -->
+        <div class="flow-step">
+          <div class="flow-copy">
+            <span class="step-badge">Paso 5 · Estilista por Clima (Core)</span>
+            <h3>Qué me pongo hoy, usando tu propio armario</h3>
+            <p>
+              Con el clima local en tiempo real y el historial de uso, <strong class="brand-name-sync">me Fly</strong>
+              arma propuestas con tus prendas reales para ahorrar tiempo cada mañana y aprovechar todo tu clóset.
+            </p>
+            <ul class="flow-bullets">
+              <li>Adapta capas según sol, calor, frío o lluvia.</li>
+              <li>Evita repetir siempre lo mismo y rescata prendas olvidadas.</li>
+              <li>Permite fijar una prenda favorita y regenerar el resto del look.</li>
+            </ul>
+            <div class="wa-msg-preview" style="border-left-color:var(--border-strong);">
+              <strong>En Stand-By (Post-MVP):</strong><br />
+              La integración comercial con boutiques y ventas directas por WhatsApp queda pausada hasta consolidar la app móvil B2C.
+            </div>
+          </div>
+          <div class="phone-frame">
+            <div class="phone-screen">
+              <div class="phone-notch"></div>
+              <div class="phone-header">
+                <span class="weather-pill">☀ 22°C · Tarde fresca</span>
+                <span class="badge badge-accent">Tu armario</span>
+              </div>
+              <p class="overline">Sugerencia para hoy</p>
+              <h4 style="font-family:var(--font-editorial); font-size:1.3rem;">Capas ligeras para hoy</h4>
+
+              <div class="avatar-stage" style="height:210px; margin-top:10px;">
+                <svg viewBox="0 0 220 320" style="width:140px; height:200px;">
+                  <ellipse cx="110" cy="308" rx="48" ry="8" fill="#18181A" opacity="0.1" />
+                  <ellipse cx="110" cy="48" rx="18" ry="22" fill="#E3DAD0" stroke="#7D7872" stroke-width="1.4" />
+                  <path d="M84 88 C92 82, 128 82, 136 88 L149 144 L132 146 L128 164 L126 294 L112 294 L110 202 L108 294 L94 294 L92 164 L88 146 L71 144 Z"
+                        fill="#E3DAD0" stroke="#7D7872" stroke-width="1.2" />
+                  <path d="M89 156 L131 156 L140 292 L114 292 L110 198 L106 292 L80 292 Z"
+                        fill="#D7C3A5" stroke="#B69F7F" stroke-width="1.3" />
+                  <path d="M93 84 L127 84 L130 142 L90 142 Z" fill="#FFFFFF" stroke="#CBC4BC" stroke-width="1.2" />
+                  <path d="M81 86 L98 84 L103 142 L96 196 L79 194 L83 122 L73 162 L63 158 Z"
+                        fill="#C09A74" stroke="#9B7755" stroke-width="1.2" />
+                  <path d="M139 86 L122 84 L117 142 L124 196 L141 194 L137 122 L147 162 L157 158 Z"
+                        fill="#C09A74" stroke="#9B7755" stroke-width="1.2" />
+                </svg>
+                <span class="avatar-chip-label" style="left:auto; right:10px; background:var(--accent-soft);">100% tuyo</span>
+              </div>
+
+              <div class="boutique-item-card">
+                <div>
+                  <strong style="font-size:0.78rem; display:block;">Blazer Camel + Tank + Wide-Leg</strong>
+                  <span style="font-size:0.68rem; color:var(--text-secondary);">3 prendas · Último uso hace 9 días</span>
+                </div>
+                <span class="badge badge-accent">✓ Listo</span>
+              </div>
+
+              <button class="btn-pill btn-primary btn-full" style="margin-top:12px;">
+                Guardar como mi look de hoy
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. MAPA DE CAPAS DEL AVATAR 2D/2.5D -->
+    <section id="capas">
+      <span class="overline">05 · Arquitectura Visual del Avatar</span>
+      <h2 class="section-title">Orden de capas (z-index) del motor 2D/2.5D</h2>
+      <p class="section-lead">
+        Cada prenda recortada guarda su <code>anchor_slot</code> y <code>layer_order</code> en la base de datos.
+        Así el avatar se arma instantáneamente en cualquier celular gama media sin necesidad de 3D.
+      </p>
+
+      <div class="layer-stack">
+        <div class="layer-card"><span class="layer-z">z-index: 10</span><strong>Fondo + Sombra</strong><span>Ivory Silk (#FAF8F5) y sombra suave de piso.</span></div>
+        <div class="layer-card"><span class="layer-z">z-index: 20</span><strong>Silueta Base</strong><span>Figurín SVG/PNG limpio (&lt; 150 KB).</span></div>
+        <div class="layer-card"><span class="layer-z">z-index: 30</span><strong>Calzado</strong><span>Tenis, botas, mocasines, sandalias.</span></div>
+        <div class="layer-card"><span class="layer-z">z-index: 40</span><strong>Inferior</strong><span>Jeans, pantalón wide-leg, falda, short.</span></div>
+        <div class="layer-card"><span class="layer-z">z-index: 50</span><strong>Top Base</strong><span>Camisetas, crop tanks, blusas, camisas.</span></div>
+        <div class="layer-card"><span class="layer-z">z-index: 55</span><strong>Pieza Completa</strong><span>Vestidos o monos (reemplaza top/bottom).</span></div>
+        <div class="layer-card"><span class="layer-z">z-index: 60</span><strong>Capa Exterior</strong><span>Blazer, chaqueta denim, abrigo largo.</span></div>
+        <div class="layer-card"><span class="layer-z">z-index: 70</span><strong>Cuello</strong><span>Bufanda, pañuelo o collar destacado.</span></div>
+        <div class="layer-card"><span class="layer-z">z-index: 75</span><strong>Bolso</strong><span>Shoulder bag, tote, crossbody.</span></div>
+        <div class="layer-card"><span class="layer-z">z-index: 80–85</span><strong>Rostro &amp; Cabeza</strong><span>Gafas de sol, gorra o sombrero.</span></div>
+      </div>
+    </section>
+
+    <!-- 7. UI KIT -->
+    <section id="componentes">
+      <span class="overline">06 · Kit de Componentes UI</span>
+      <h2 class="section-title">Elementos base listos para pasar a código</h2>
+      <p class="section-lead">
+        Todos los estilos se alimentan directamente de <a href="./tokens.css" style="text-decoration:underline;"><code>tokens.css</code></a>
+        y <a href="./tokens.json" style="text-decoration:underline;"><code>tokens.json</code></a>.
+      </p>
+
+      <div class="kit-grid">
+        <div class="kit-panel">
+          <h4>Botones tipo cápsula (pill)</h4>
+          <div class="btn-row">
+            <button class="btn-pill btn-primary">Guardar outfit</button>
+            <button class="btn-pill btn-accent">Crear Share Card</button>
+            <button class="btn-pill btn-outline">Filtrar</button>
+            <button class="btn-pill btn-outline" style="opacity:0.65;">WhatsApp (Stand-By)</button>
+          </div>
+          <div class="pill-row" style="margin-top:20px;">
+            <span class="badge badge-accent">Casual Chic</span>
+            <span class="badge">Urbano</span>
+            <span class="weather-pill">☀ 22°C</span>
+            <span class="badge" style="background:var(--status-rain-soft); color:var(--status-rain);">Lluvia · Capas</span>
+          </div>
+        </div>
+
+        <div class="kit-panel">
+          <h4>Tarjetas de Armario (Propia · Semilla · Look Guardado)</h4>
+          <div class="garment-cards-demo">
+            <div class="g-card">
+              <div class="g-thumb">🤍</div>
+              <strong>Tank Blanco</strong>
+              <span>Propia · 4 usos</span>
+            </div>
+            <div class="g-card">
+              <div class="g-thumb">👖</div>
+              <strong>Jean Recto</strong>
+              <span>Básico Semilla</span>
+            </div>
+            <div class="g-card" style="border-color:var(--accent-primary);">
+              <div class="g-thumb">🧥</div>
+              <strong>Look Favorito</strong>
+              <span style="color:var(--accent-primary); font-weight:600;">3 prendas · Guardado</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="kit-panel" style="margin-top:24px;">
+        <h4>Barra de navegación móvil (cámara siempre a 1 toque)</h4>
+        <div class="bottom-nav-demo" style="max-width:420px;">
+          <div class="nav-item active"><span>●</span><span>Inicio</span></div>
+          <div class="nav-item"><span>□</span><span>Armario</span></div>
+          <div class="nav-cam-btn" title="Tomar selfie">+</div>
+          <div class="nav-item"><span>◇</span><span>Looks</span></div>
+          <div class="nav-item"><span>○</span><span>Perfil</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      Línea gráfica interactiva de <strong class="brand-name-sync">me Fly</strong> · Conectada a <code>design-system/tokens.css</code> y <code>design-system/tokens.json</code>.
+    </div>
+  </footer>
+
+  <div class="toast" id="toast">Copiado al portapapeles</div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const toast = document.getElementById('toast');
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+      }
+
+      // ---- Brand Switcher (me Fly / me Flow) ----
+      const brandMap = {
+        fly: { name: 'me Fly', src: '../assets/brand/logo-me-fly.jpg' },
+        flow: { name: 'me Flow', src: '../assets/brand/logo-me-flow.jpg' }
+      };
+
+      document.querySelectorAll('[data-brand-switch]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.brandSwitch;
+          const info = brandMap[key];
+
+          document.querySelectorAll('[data-brand-switch]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+
+          document.getElementById('topbarBrandName').textContent = info.name;
+          document.querySelectorAll('.brand-name-sync').forEach((el) => { el.textContent = info.name; });
+          document.querySelectorAll('.active-logo-sync').forEach((img) => { img.src = info.src; });
+
+          document.getElementById('cardFly').classList.toggle('selected-brand', key === 'fly');
+          document.getElementById('cardFlow').classList.toggle('selected-brand', key === 'flow');
+        });
+      });
+
+      // ---- Accent Switcher ----
+      const accentMap = {
+        terracotta: { name: 'Blush Terracotta', hex: '#C98A7E', soft: '#F0DDD8' },
+        champagne: { name: 'Champagne Espresso', hex: '#B08D57', soft: '#EFE6D5' },
+        mauve: { name: 'Soft Mauve', hex: '#9D8CA1', soft: '#EAE4ED' }
+      };
+
+      document.querySelectorAll('[data-accent-switch]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.accentSwitch;
+          const info = accentMap[key];
+
+          document.querySelectorAll('[data-accent-switch]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          root.setAttribute('data-accent', key);
+
+          document.getElementById('activeAccentName').textContent = info.name;
+          document.getElementById('activeAccentHex').textContent = info.hex;
+          document.getElementById('activeAccentCard').dataset.copy = info.hex;
+          document.getElementById('activeAccentSoftHex').textContent = info.soft;
+          document.getElementById('activeAccentSoftCard').dataset.copy = info.soft;
+        });
+      });
+
+      // ---- Theme Switcher ----
+      document.querySelectorAll('[data-theme-switch]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.themeSwitch;
+          document.querySelectorAll('[data-theme-switch]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          root.setAttribute('data-theme', mode);
+        });
+      });
+
+      // ---- Copy HEX on Swatch Click ----
+      document.querySelectorAll('[data-copy]').forEach((card) => {
+        card.addEventListener('click', () => {
+          const val = card.dataset.copy;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(val).then(() => showToast('Copiado: ' + val)).catch(() => showToast(val));
+          } else {
+            showToast(val);
+          }
+        });
+      });
+
+      // ---- Step 1: Archetype Selection ----
+      const archContinueBtn = document.getElementById('archContinueBtn');
+      document.querySelectorAll('[data-arch]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-arch]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          archContinueBtn.textContent = 'Ver mi armario ' + btn.dataset.arch + ' →';
+        });
+      });
+
+      // ---- Step 2: Interactive Layered Avatar 2D/2.5D ----
+      const layerZ = {
+        shoes: 'tenis(30)',
+        pants: 'pantalon(40)',
+        jeans: 'jeans(40)',
+        top: 'top(50)',
+        dress: 'vestido(55)',
+        blazer: 'blazer(60)',
+        bag: 'bolso(75)',
+        glasses: 'gafas(80)'
+      };
+
+      const activeLayers = new Set(['top', 'pants', 'shoes', 'bag', 'glasses']);
+
+      function syncAvatar() {
+        Object.keys(layerZ).forEach((name) => {
+          const svgGroup = document.getElementById('layer-' + name);
+          const pillBtn = document.querySelector('.garment-pill[data-layer="' + name + '"]');
+          const on = activeLayers.has(name);
+          if (svgGroup) {
+            svgGroup.classList.toggle('visible', on);
+            svgGroup.classList.toggle('hidden', !on);
+          }
+          if (pillBtn) {
+            pillBtn.classList.toggle('active', on);
+          }
+        });
+
+        const count = activeLayers.size;
+        document.getElementById('avatarCountBadge').textContent = count + (count === 1 ? ' prenda' : ' prendas');
+        const ordered = ['silueta(20)'];
+        ['shoes', 'pants', 'jeans', 'top', 'dress', 'blazer', 'bag', 'glasses'].forEach((k) => {
+          if (activeLayers.has(k)) ordered.push(layerZ[k]);
+        });
+        document.getElementById('layerReadout').textContent = 'Capas activas (z-index): ' + ordered.join(' · ');
+      }
+
+      document.querySelectorAll('.garment-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const layer = btn.dataset.layer;
+          if (activeLayers.has(layer)) {
+            activeLayers.delete(layer);
+          } else {
+            // Mutually exclusive smart slots
+            if (layer === 'pants') { activeLayers.delete('jeans'); activeLayers.delete('dress'); }
+            if (layer === 'jeans') { activeLayers.delete('pants'); activeLayers.delete('dress'); }
+            if (layer === 'top') { activeLayers.delete('dress'); }
+            if (layer === 'dress') { activeLayers.delete('top'); activeLayers.delete('pants'); activeLayers.delete('jeans'); }
+            activeLayers.add(layer);
+          }
+          syncAvatar();
+        });
+      });
+
+      // ---- Step 4: Share Card Story vs Transparent Sticker Toggle ----
+      const sharePreview = document.getElementById('sharePreview');
+      const modeStoryBtn = document.getElementById('modeStoryBtn');
+      const modeStickerBtn = document.getElementById('modeStickerBtn');
+
+      modeStoryBtn.addEventListener('click', () => {
+        modeStoryBtn.classList.add('active');
+        modeStickerBtn.classList.remove('active');
+        sharePreview.classList.remove('sticker-mode');
+        sharePreview.classList.add('story-mode');
+      });
+
+      modeStickerBtn.addEventListener('click', () => {
+        modeStickerBtn.classList.add('active');
+        modeStoryBtn.classList.remove('active');
+        sharePreview.classList.remove('story-mode');
+        sharePreview.classList.add('sticker-mode');
+      });
+
+      // Dynamic Share Card presets
+      document.querySelectorAll('#sharePresetRow .garment-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#sharePresetRow .garment-pill').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('shareLookVal').textContent = btn.dataset.look;
+          document.getElementById('shareCountVal').textContent = btn.dataset.count;
+          document.getElementById('shareStyleVal').textContent = btn.dataset.style;
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

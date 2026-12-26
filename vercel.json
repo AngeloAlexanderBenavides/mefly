@@ -1,0 +1,8 @@
+{
+  "installCommand": "cd apps/mobile && pnpm install",
+  "buildCommand": "cd apps/mobile && EXPO_NO_TELEMETRY=1 pnpm exec expo export --platform web",
+  "outputDirectory": "apps/mobile/dist",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

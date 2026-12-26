@@ -1,0 +1,931 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Platform } from 'react-native';
+import { fetchDailyRecommendation, fetchWeather } from '../lib/api';
+import {
+  buildDefaultWeather,
+  CITY_PRESETS,
+  EMPTY_EQUIPPED,
+  MOOD_EQUIPPED_KEYS,
+  STARTER_GARMENTS,
+  STARTER_OUTFITS,
+} from '../lib/starterCloset';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  CityPreset,
+  EquippedMap,
+  Garment,
+  GarmentSlot,
+  Outfit,
+  PhotoCandidate,
+  Profile,
+  SwipeLane,
+  WeatherData,
+} from '../types/models';
+
+const LOCAL_STATE_KEY = 'me_fly_local_state_v1';
+
+interface LocalSnapshot {
+  profile: Profile | null;
+  garments: Garment[];
+  outfits: Outfit[];
+  wearLogs: Record<string, string>; // yyyy-mm-dd -> outfitId
+}
+
+interface AppContextValue {
+  ready: boolean;
+  profile: Profile | null;
+  garments: Garment[];
+  outfits: Outfit[];
+  wearLogs: Record<string, string>;
+  equipped: EquippedMap;
+  lockedSlots: Set<string>;
+  mood: string;
+  weather: WeatherData;
+  statusMessage: string | null;
+  isSupabaseReady: boolean;
+
+  clearStatusMessage: () => void;
+  showMessage: (msg: string) => void;
+  signIn: (email: string, password: string) => Promise<{ error?: string }>;
+  signUp: (email: string, password: string, name: string) => Promise<{ error?: string }>;
+  signOut: () => Promise<void>;
+  continueAsGuest: () => Promise<void>;
+  completeOnboarding: (archetype: string) => Promise<void>;
+  applyMood: (mood: string) => void;
+  stepLane: (lane: SwipeLane, dir: -1 | 1) => void;
+  equipGarment: (garmentId: string) => void;
+  toggleAccessory: (slot: 'bag' | 'glasses') => void;
+  toggleLock: (lane: SwipeLane) => void;
+  shuffleRecommendation: () => Promise<void>;
+  saveTodayOutfit: (title?: string) => Promise<void>;
+  toggleFavoriteOutfit: (outfitId: string) => Promise<void>;
+  tryOutfitOnAvatar: (outfitId: string) => void;
+  assignOutfitToDay: (dateIso: string, outfitId: string) => Promise<void>;
+  addGarmentsFromPhoto: (
+    photoUri: string,
+    candidates: PhotoCandidate[],
+    options?: { equipImmediately?: boolean }
+  ) => Promise<number>;
+  deleteGarment: (id: string) => Promise<void>;
+  updateCity: (city: CityPreset) => Promise<void>;
+  toggleReminder: () => Promise<void>;
+  refreshWeather: () => Promise<void>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+function equippedFromKeys(garments: Garment[], keys: Record<keyof EquippedMap, string | null>): EquippedMap {
+  const map: EquippedMap = { ...EMPTY_EQUIPPED };
+  (Object.keys(keys) as Array<keyof EquippedMap>).forEach((slot) => {
+    const k = keys[slot];
+    if (!k) {
+      map[slot] = null;
+      return;
+    }
+    const found = garments.find((g) => g.svgKey === k && (g.slot === slot || (slot === 'torso' && g.slot === 'torso')));
+    map[slot] = found ? found.id : null;
+  });
+  return map;
+}
+
+function getTodayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function readLocal(): Promise<LocalSnapshot | null> {
+  try {
+    const raw = Platform.OS === 'web'
+      ? (typeof window !== 'undefined' ? window.localStorage.getItem(LOCAL_STATE_KEY) : null)
+      : await AsyncStorage.getItem(LOCAL_STATE_KEY);
+    return raw ? (JSON.parse(raw) as LocalSnapshot) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeLocal(snapshot: LocalSnapshot): Promise<void> {
+  try {
+    const raw = JSON.stringify(snapshot);
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined') window.localStorage.setItem(LOCAL_STATE_KEY, raw);
+    } else {
+      await AsyncStorage.setItem(LOCAL_STATE_KEY, raw);
+    }
+  } catch {
+    // Ignore storage quota errors in demo mode
+  }
+}
+
+function buildStarterWearLogs(outfitIds: string[]): Record<string, string> {
+  const logs: Record<string, string> = {};
+  const today = new Date();
+  for (let offset = -1; offset <= 3; offset++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() + offset);
+    const iso = d.toISOString().slice(0, 10);
+    if (outfitIds.length > 0) {
+      logs[iso] = outfitIds[(offset + 5) % outfitIds.length];
+    }
+  }
+  return logs;
+}
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [garments, setGarments] = useState<Garment[]>(STARTER_GARMENTS);
+  const [outfits, setOutfits] = useState<Outfit[]>(STARTER_OUTFITS);
+  const [wearLogs, setWearLogs] = useState<Record<string, string>>({});
+  const [equipped, setEquipped] = useState<EquippedMap>(() =>
+    equippedFromKeys(STARTER_GARMENTS, MOOD_EQUIPPED_KEYS['Casual Chic'])
+  );
+  const [lockedSlots, setLockedSlots] = useState<Set<string>>(new Set());
+  const [mood, setMood] = useState('Casual Chic');
+  const [weather, setWeather] = useState<WeatherData>(() => buildDefaultWeather(CITY_PRESETS[0].name));
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const showMessage = useCallback((msg: string) => {
+    setStatusMessage(msg);
+  }, []);
+
+  const clearStatusMessage = useCallback(() => {
+    setStatusMessage(null);
+  }, []);
+
+  // Auto-hide toast after 2.3s
+  useEffect(() => {
+    if (!statusMessage) return;
+    const t = setTimeout(() => setStatusMessage(null), 2300);
+    return () => clearTimeout(t);
+  }, [statusMessage]);
+
+  const loadSupabaseDataForUser = useCallback(async (userId: string, email?: string | null) => {
+    if (!supabase) return;
+
+    const { data: profRow } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle();
+
+    const loadedProfile: Profile = {
+      id: userId,
+      email: email ?? null,
+      displayName: profRow?.display_name ?? email?.split('@')[0] ?? 'Sofía',
+      archetype: profRow?.archetype ?? 'Casual Chic',
+      city: {
+        name: profRow?.city_name ?? 'Bogotá',
+        lat: Number(profRow?.city_lat ?? 4.711),
+        lon: Number(profRow?.city_lon ?? -74.0721),
+      },
+      onboardingCompleted: Boolean(profRow?.onboarding_completed),
+      reminderEnabled: Boolean(profRow?.reminder_enabled ?? true),
+      isGuest: false,
+    };
+    setProfile(loadedProfile);
+
+    const { data: gRows } = await supabase
+      .from('garments')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('is_active', true)
+      .order('created_at', { ascending: false });
+
+    const mappedGarments: Garment[] = await Promise.all(
+      (gRows ?? []).map(async (r: Record<string, any>) => {
+        let signedUrl: string | null = null;
+        if (r.storage_path) {
+          const { data: sData } = await supabase!.storage
+            .from('wardrobe')
+            .createSignedUrl(r.storage_path, 3600);
+          signedUrl = sData?.signedUrl ?? null;
+        }
+        return {
+          id: r.id,
+          name: r.name,
+          category: r.category,
+          slot: r.slot,
+          color: r.color,
+          colorHex: r.color_hex,
+          svgKey: r.svg_key,
+          source: r.source,
+          warmthLevel: r.warmth_level,
+          styleTags: r.style_tags ?? [],
+          wearCount: r.wear_count ?? 0,
+          storagePath: r.storage_path,
+          sourcePhotoId: r.source_photo_id,
+          imageUrl: signedUrl,
+        } as Garment;
+      })
+    );
+
+    if (mappedGarments.length > 0) {
+      setGarments(mappedGarments);
+      setEquipped(equippedFromKeys(mappedGarments, MOOD_EQUIPPED_KEYS[loadedProfile.archetype] ?? MOOD_EQUIPPED_KEYS['Casual Chic']));
+    }
+
+    const { data: oRows } = await supabase
+      .from('outfits')
+      .select('*, outfit_garments(garment_id)')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+
+    if (oRows && oRows.length > 0) {
+      const mappedOutfits: Outfit[] = oRows.map((r: Record<string, any>) => ({
+        id: r.id,
+        title: r.title,
+        styleLabel: r.style_label,
+        kind: r.kind,
+        isFavorite: Boolean(r.is_favorite),
+        weatherTempC: r.weather_temp_c,
+        weatherCondition: r.weather_condition,
+        createdAt: r.created_at,
+        itemIds: (r.outfit_garments ?? []).map((og: { garment_id: string }) => og.garment_id),
+      }));
+      setOutfits(mappedOutfits);
+    }
+
+    const { data: wRows } = await supabase
+      .from('wear_logs')
+      .select('worn_on, outfit_id')
+      .eq('user_id', userId);
+
+    const logMap: Record<string, string> = {};
+    (wRows ?? []).forEach((w: Record<string, any>) => {
+      logMap[w.worn_on] = w.outfit_id;
+    });
+    setWearLogs(logMap);
+
+    const liveWeather = await fetchWeather(loadedProfile.city);
+    setWeather(liveWeather);
+  }, []);
+
+  // Boot: restore Supabase session or local snapshot
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        if (supabase) {
+          const { data } = await supabase.auth.getSession();
+          if (data.session?.user && mounted) {
+            await loadSupabaseDataForUser(data.session.user.id, data.session.user.email);
+            if (mounted) setReady(true);
+            return;
+          }
+        }
+        const saved = await readLocal();
+        if (saved && saved.profile && mounted) {
+          setProfile(saved.profile);
+          const g = saved.garments.length && saved.garments.every((x) => x.svgKey !== 'blouse_ivory')
+            ? saved.garments
+            : STARTER_GARMENTS;
+          const o = saved.outfits.length ? saved.outfits : STARTER_OUTFITS;
+          setGarments(g);
+          setOutfits(o);
+          setWearLogs(Object.keys(saved.wearLogs ?? {}).length ? saved.wearLogs : buildStarterWearLogs(o.map((x) => x.id)));
+          setMood(saved.profile.archetype || 'Casual Chic');
+          setEquipped(equippedFromKeys(g, MOOD_EQUIPPED_KEYS[saved.profile.archetype] ?? MOOD_EQUIPPED_KEYS['Casual Chic']));
+          const w = await fetchWeather(saved.profile.city);
+          if (mounted) setWeather(w);
+        } else if (mounted) {
+          // Friendly first-launch guest profile ready to go straight to Avatar-First Home
+          const defaultProfile: Profile = {
+            id: 'local-guest',
+            displayName: 'Sofía',
+            archetype: 'Casual Chic',
+            city: CITY_PRESETS[0],
+            onboardingCompleted: false,
+            reminderEnabled: true,
+            isGuest: true,
+          };
+          const logs = buildStarterWearLogs(STARTER_OUTFITS.map((x) => x.id));
+          setProfile(defaultProfile);
+          setGarments(STARTER_GARMENTS);
+          setOutfits(STARTER_OUTFITS);
+          setWearLogs(logs);
+          const w = await fetchWeather(CITY_PRESETS[0]);
+          if (mounted) setWeather(w);
+        }
+      } finally {
+        if (mounted) setReady(true);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [loadSupabaseDataForUser]);
+
+  // Persist local mode changes
+  useEffect(() => {
+    if (!ready || !profile || !profile.isGuest) return;
+    writeLocal({ profile, garments, outfits, wearLogs });
+  }, [ready, profile, garments, outfits, wearLogs]);
+
+  const refreshWeather = useCallback(async () => {
+    const city = profile?.city ?? CITY_PRESETS[0];
+    const w = await fetchWeather(city);
+    setWeather(w);
+  }, [profile]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    if (!supabase) return { error: 'Supabase aún no está configurado en .env.' };
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) return { error: error.message };
+    if (data.user) {
+      await loadSupabaseDataForUser(data.user.id, data.user.email);
+      showMessage('Sesión iniciada');
+    }
+    return {};
+  }, [loadSupabaseDataForUser, showMessage]);
+
+  const signUp = useCallback(async (email: string, password: string, name: string) => {
+    if (!supabase) return { error: 'Supabase aún no está configurado en .env.' };
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) return { error: error.message };
+    if (data.user && data.session) {
+      await supabase.from('profiles').update({ display_name: name || 'Sofía' }).eq('id', data.user.id);
+      await loadSupabaseDataForUser(data.user.id, data.user.email);
+      showMessage('Cuenta creada · ¡Bienvenida!');
+    } else {
+      showMessage('Revisa tu correo para confirmar tu cuenta');
+    }
+    return {};
+  }, [loadSupabaseDataForUser, showMessage]);
+
+  const signOut = useCallback(async () => {
+    if (supabase) await supabase.auth.signOut();
+    setProfile({
+      id: 'local-guest',
+      displayName: 'Sofía',
+      archetype: 'Casual Chic',
+      city: CITY_PRESETS[0],
+      onboardingCompleted: true,
+      reminderEnabled: true,
+      isGuest: true,
+    });
+    setGarments(STARTER_GARMENTS);
+    setOutfits(STARTER_OUTFITS);
+    setWearLogs(buildStarterWearLogs(STARTER_OUTFITS.map((o) => o.id)));
+    showMessage('Modo local activo');
+  }, [showMessage]);
+
+  const continueAsGuest = useCallback(async () => {
+    const guest: Profile = {
+      id: 'local-guest',
+      displayName: 'Sofía',
+      archetype: 'Casual Chic',
+      city: CITY_PRESETS[0],
+      onboardingCompleted: true,
+      reminderEnabled: true,
+      isGuest: true,
+    };
+    setProfile(guest);
+    setGarments(STARTER_GARMENTS);
+    setOutfits(STARTER_OUTFITS);
+    setWearLogs(buildStarterWearLogs(STARTER_OUTFITS.map((o) => o.id)));
+    showMessage('Modo local listo para probar');
+  }, [showMessage]);
+
+  const completeOnboarding = useCallback(async (archetype: string) => {
+    if (!profile) return;
+    const updated: Profile = { ...profile, archetype, onboardingCompleted: true };
+    setProfile(updated);
+    setMood(archetype);
+
+    if (!profile.isGuest && supabase) {
+      await supabase
+        .from('profiles')
+        .update({ archetype, onboarding_completed: true })
+        .eq('id', profile.id);
+
+      // Seed starter closet once if user has zero garments
+      const { count } = await supabase
+        .from('garments')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', profile.id);
+
+      if ((count ?? 0) === 0) {
+        const rows = STARTER_GARMENTS.map((g) => ({
+          user_id: profile.id,
+          name: g.name,
+          category: g.category,
+          slot: g.slot,
+          color: g.color,
+          color_hex: g.colorHex,
+          svg_key: g.svgKey,
+          source: 'starter',
+          warmth_level: g.warmthLevel,
+          style_tags: g.styleTags,
+          wear_count: 0,
+        }));
+        const { data: inserted } = await supabase.from('garments').insert(rows).select('*');
+        if (inserted && inserted.length > 0) {
+          const mapped: Garment[] = inserted.map((r: Record<string, any>) => ({
+            id: r.id,
+            name: r.name,
+            category: r.category,
+            slot: r.slot,
+            color: r.color,
+            colorHex: r.color_hex,
+            svgKey: r.svg_key,
+            source: r.source,
+            warmthLevel: r.warmth_level,
+            styleTags: r.style_tags ?? [],
+            wearCount: r.wear_count ?? 0,
+          }));
+          setGarments(mapped);
+          setEquipped(equippedFromKeys(mapped, MOOD_EQUIPPED_KEYS[archetype] ?? MOOD_EQUIPPED_KEYS['Casual Chic']));
+        }
+      }
+    } else {
+      setEquipped(equippedFromKeys(garments, MOOD_EQUIPPED_KEYS[archetype] ?? MOOD_EQUIPPED_KEYS['Casual Chic']));
+    }
+    showMessage(`Estilo ${archetype} listo`);
+  }, [profile, garments, showMessage]);
+
+  const applyMood = useCallback((nextMood: string) => {
+    setMood(nextMood);
+    const presetKeys = MOOD_EQUIPPED_KEYS[nextMood] ?? MOOD_EQUIPPED_KEYS['Casual Chic'];
+    const nextMap = equippedFromKeys(garments, presetKeys);
+    setEquipped((prev) => {
+      const merged: EquippedMap = { ...nextMap };
+      lockedSlots.forEach((lane) => {
+        if (lane === 'torso') {
+          merged.torso = prev.torso;
+          merged.dress = prev.dress;
+        } else {
+          merged[lane as GarmentSlot] = prev[lane as GarmentSlot];
+        }
+      });
+      return merged;
+    });
+  }, [garments, lockedSlots]);
+
+  const stepLane = useCallback((lane: SwipeLane, dir: -1 | 1) => {
+    if (lockedSlots.has(lane)) {
+      showMessage('Prenda fijada 🔒 — desbloquéala abajo');
+      return;
+    }
+
+    const options: Array<string | null> =
+      lane === 'outer'
+        ? [null, ...garments.filter((g) => g.slot === 'outer').map((g) => g.id)]
+        : lane === 'torso'
+          ? garments.filter((g) => g.slot === 'torso' || g.slot === 'dress').map((g) => g.id)
+          : garments.filter((g) => g.slot === lane).map((g) => g.id);
+
+    if (options.length === 0) return;
+
+    setEquipped((prev) => {
+      const current = lane === 'torso' ? prev.dress ?? prev.torso : prev[lane];
+      let idx = options.indexOf(current);
+      if (idx === -1) idx = 0;
+      const nextId = options[(idx + dir + options.length) % options.length];
+      const next = { ...prev };
+
+      if (lane === 'outer') {
+        next.outer = nextId;
+      } else if (lane === 'torso') {
+        const picked = nextId ? garments.find((g) => g.id === nextId) : null;
+        if (picked?.slot === 'dress') {
+          next.dress = nextId;
+          next.torso = null;
+          next.legs = null;
+        } else {
+          next.dress = null;
+          next.torso = nextId;
+          if (!next.legs) {
+            next.legs = garments.find((g) => g.slot === 'legs')?.id ?? null;
+          }
+        }
+      } else {
+        if (lane === 'legs' && next.dress) {
+          next.dress = null;
+          next.torso = garments.find((g) => g.slot === 'torso')?.id ?? null;
+        }
+        next[lane] = nextId;
+      }
+
+      const labelMap: Record<SwipeLane, string> = {
+        outer: 'Abrigo',
+        torso: 'Top',
+        legs: 'Inferior',
+        shoes: 'Calzado',
+      };
+      const chosen = nextId ? garments.find((g) => g.id === nextId) : null;
+      showMessage(chosen ? `${labelMap[lane]}: ${chosen.name}` : `${labelMap[lane]}: Sin capa`);
+      return next;
+    });
+  }, [garments, lockedSlots, showMessage]);
+
+  const equipGarment = useCallback((garmentId: string) => {
+    const g = garments.find((x) => x.id === garmentId);
+    if (!g) return;
+    setEquipped((prev) => {
+      const next = { ...prev };
+      if (g.slot === 'dress') {
+        next.torso = null;
+        next.legs = null;
+      } else if (g.slot === 'torso' || g.slot === 'legs') {
+        next.dress = null;
+      }
+      next[g.slot] = g.id;
+      return next;
+    });
+    showMessage(`${g.name} puesto en tu Clóset`);
+  }, [garments, showMessage]);
+
+  const toggleAccessory = useCallback((slot: 'bag' | 'glasses') => {
+    const first = garments.find((g) => g.slot === slot);
+    if (!first) return;
+    setEquipped((prev) => ({
+      ...prev,
+      [slot]: prev[slot] ? null : first.id,
+    }));
+  }, [garments]);
+
+  const toggleLock = useCallback((lane: SwipeLane) => {
+    setLockedSlots((prev) => {
+      const next = new Set(prev);
+      if (next.has(lane)) {
+        next.delete(lane);
+        showMessage('Prenda desbloqueada');
+      } else {
+        next.add(lane);
+        showMessage('Prenda fijada 🔒');
+      }
+      return next;
+    });
+  }, [showMessage]);
+
+  const shuffleRecommendation = useCallback(async () => {
+    const remote = await fetchDailyRecommendation({
+      garments,
+      mood,
+      weather,
+      lockedSlots: Array.from(lockedSlots),
+      currentEquipped: equipped,
+    });
+
+    if (remote?.equipped) {
+      setEquipped(remote.equipped);
+      showMessage(remote.reason || 'Nueva combinación sugerida ✨');
+      return;
+    }
+
+    // Local smart fallback respecting locked slots
+    const pick = (slot: GarmentSlot) => {
+      const pool = garments.filter((g) => g.slot === slot);
+      if (!pool.length) return null;
+      return pool[Math.floor(Math.random() * pool.length)].id;
+    };
+    setEquipped((prev) => {
+      const next = { ...prev };
+      const torsoL = lockedSlots.has('torso');
+      const legsL = lockedSlots.has('legs');
+      const useDress = !torsoL && !legsL && !weather.flags.rain_risk && garments.some((g) => g.slot === 'dress') && Math.random() < 0.25;
+      if (useDress) {
+        next.dress = pick('dress');
+        next.torso = null;
+        next.legs = null;
+      } else {
+        if (!torsoL) {
+          next.dress = null;
+          next.torso = pick('torso');
+        }
+        if (!legsL && !next.dress) {
+          next.legs = pick('legs');
+        }
+      }
+      if (!lockedSlots.has('outer')) {
+        next.outer = (weather.flags.needs_outerwear || Math.random() < 0.55) ? pick('outer') : null;
+      }
+      if (!lockedSlots.has('shoes')) {
+        next.shoes = pick('shoes');
+      }
+      return next;
+    });
+    showMessage(lockedSlots.size ? `Mezclado respetando ${lockedSlots.size} fijada(s)` : 'Nueva combinación sugerida ✨');
+  }, [garments, mood, weather, lockedSlots, equipped, showMessage]);
+
+  const saveTodayOutfit = useCallback(async (title?: string) => {
+    const itemIds = Object.values(equipped).filter((v): v is string => Boolean(v));
+    if (!itemIds.length) {
+      showMessage('Equipa al menos 1 prenda');
+      return;
+    }
+    const todayIso = getTodayIso();
+    const outfitTitle = title ?? `Hoy · ${mood}`;
+
+    if (profile && !profile.isGuest && supabase) {
+      const { data: created, error } = await supabase
+        .from('outfits')
+        .insert({
+          user_id: profile.id,
+          title: outfitTitle,
+          style_label: mood,
+          kind: 'ootd',
+          is_favorite: true,
+          weather_temp_c: weather.current.temp_c,
+          weather_condition: weather.current.condition,
+        })
+        .select('*')
+        .single();
+
+      if (error || !created) {
+        showMessage('No se pudo guardar en Supabase');
+        return;
+      }
+      const joins = itemIds.map((gid, idx) => ({
+        outfit_id: created.id,
+        garment_id: gid,
+        user_id: profile.id,
+        layer_order: (idx + 1) * 10,
+      }));
+      await supabase.from('outfit_garments').insert(joins);
+      await supabase.from('wear_logs').upsert(
+        { user_id: profile.id, outfit_id: created.id, worn_on: todayIso },
+        { onConflict: 'user_id,worn_on' }
+      );
+
+      const newOutfit: Outfit = {
+        id: created.id,
+        title: created.title,
+        styleLabel: created.style_label,
+        kind: created.kind,
+        isFavorite: true,
+        itemIds,
+        weatherTempC: weather.current.temp_c,
+        weatherCondition: weather.current.condition,
+      };
+      setOutfits((prev) => [newOutfit, ...prev]);
+      setWearLogs((prev) => ({ ...prev, [todayIso]: created.id }));
+      showMessage('Guardado en Supabase como tu look de hoy ✓');
+      return;
+    }
+
+    const newOutfit: Outfit = {
+      id: `local-o-${Date.now()}`,
+      title: outfitTitle,
+      styleLabel: mood,
+      kind: 'ootd',
+      isFavorite: true,
+      itemIds,
+      weatherTempC: weather.current.temp_c,
+      weatherCondition: weather.current.condition,
+    };
+    setOutfits((prev) => [newOutfit, ...prev]);
+    setWearLogs((prev) => ({ ...prev, [todayIso]: newOutfit.id }));
+    showMessage('Guardado como tu look de hoy ✓');
+  }, [equipped, mood, profile, weather, showMessage]);
+
+  const toggleFavoriteOutfit = useCallback(async (outfitId: string) => {
+    const target = outfits.find((o) => o.id === outfitId);
+    if (!target) return;
+    const nextFav = !target.isFavorite;
+    setOutfits((prev) => prev.map((o) => (o.id === outfitId ? { ...o, isFavorite: nextFav } : o)));
+    if (profile && !profile.isGuest && supabase) {
+      await supabase.from('outfits').update({ is_favorite: nextFav }).eq('id', outfitId);
+    }
+    showMessage(nextFav ? 'Guardado en favoritos' : 'Quitado de favoritos');
+  }, [outfits, profile, showMessage]);
+
+  const tryOutfitOnAvatar = useCallback((outfitId: string) => {
+    const o = outfits.find((x) => x.id === outfitId);
+    if (!o) return;
+    const next: EquippedMap = { ...EMPTY_EQUIPPED };
+    o.itemIds.forEach((id) => {
+      const g = garments.find((x) => x.id === id);
+      if (g) next[g.slot] = g.id;
+    });
+    setLockedSlots(new Set());
+    setEquipped(next);
+    setMood(o.styleLabel || 'Casual Chic');
+    showMessage(`“${o.title}” colgado en tu Clóset`);
+  }, [outfits, garments, showMessage]);
+
+  const assignOutfitToDay = useCallback(async (dateIso: string, outfitId: string) => {
+    setWearLogs((prev) => ({ ...prev, [dateIso]: outfitId }));
+    if (profile && !profile.isGuest && supabase) {
+      await supabase.from('wear_logs').upsert(
+        { user_id: profile.id, outfit_id: outfitId, worn_on: dateIso },
+        { onConflict: 'user_id,worn_on' }
+      );
+    }
+    const o = outfits.find((x) => x.id === outfitId);
+    showMessage(o ? `Asignado “${o.title}”` : 'Look asignado');
+  }, [profile, outfits, showMessage]);
+
+  const addGarmentsFromPhoto = useCallback(async (
+    photoUri: string,
+    candidates: PhotoCandidate[],
+    options?: { equipImmediately?: boolean }
+  ) => {
+    const picked = candidates.filter((c) => c.selected !== false);
+    if (!picked.length) return 0;
+
+    if (profile && !profile.isGuest && supabase) {
+      let storagePath: string | null = null;
+      let sourcePhotoId: string | null = null;
+
+      try {
+        const resp = await fetch(photoUri);
+        const blob = await resp.blob();
+        const path = `${profile.id}/${Date.now()}.jpg`;
+        const { error: upErr } = await supabase.storage
+          .from('wardrobe')
+          .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+
+        if (!upErr) {
+          storagePath = path;
+          const { data: sp } = await supabase
+            .from('source_photos')
+            .insert({
+              user_id: profile.id,
+              storage_path: path,
+              detected_style: mood,
+              processing_status: 'analyzed',
+            })
+            .select('id')
+            .single();
+          sourcePhotoId = sp?.id ?? null;
+        }
+      } catch {
+        // Proceed with metadata rows even if storage upload fails offline
+      }
+
+      const rows = picked.map((c) => ({
+        user_id: profile.id,
+        source_photo_id: sourcePhotoId,
+        name: c.name,
+        category: c.category,
+        slot: c.slot,
+        color: c.color,
+        color_hex: c.color_hex,
+        svg_key: c.svg_key,
+        storage_path: storagePath,
+        source: 'photo',
+        warmth_level: c.warmth_level ?? 2,
+        style_tags: c.style_tags ?? [mood],
+        wear_count: 1,
+      }));
+
+      const { data: inserted } = await supabase.from('garments').insert(rows).select('*');
+      if (inserted && inserted.length > 0) {
+        let signedUrl: string | null = null;
+        if (storagePath) {
+          const { data: sData } = await supabase.storage
+            .from('wardrobe')
+            .createSignedUrl(storagePath, 3600);
+          signedUrl = sData?.signedUrl ?? null;
+        }
+        const added: Garment[] = inserted.map((r: Record<string, any>) => ({
+          id: r.id,
+          name: r.name,
+          category: r.category,
+          slot: r.slot,
+          color: r.color,
+          colorHex: r.color_hex,
+          svgKey: r.svg_key,
+          source: 'photo',
+          warmthLevel: r.warmth_level,
+          styleTags: r.style_tags ?? [],
+          wearCount: r.wear_count ?? 1,
+          storagePath: r.storage_path,
+          imageUrl: signedUrl,
+        }));
+        setGarments((prev) => [...added, ...prev]);
+        showMessage(`+${added.length} prendas guardadas en Supabase`);
+        return added.length;
+      }
+    }
+
+    const addedLocal: Garment[] = picked.map((c, idx) => ({
+      id: `ph-${Date.now()}-${idx}`,
+      name: c.name,
+      category: c.category,
+      slot: c.slot,
+      color: c.color,
+      colorHex: c.color_hex,
+      svgKey: c.svg_key,
+      source: 'photo',
+      warmthLevel: c.warmth_level ?? 2,
+      styleTags: c.style_tags ?? [mood],
+      wearCount: 1,
+      imageUrl: c.cutout_data_url ?? photoUri,
+    }));
+    setGarments((prev) => [...addedLocal, ...prev]);
+
+    if (options?.equipImmediately) {
+      setEquipped((prev) => {
+        const next = { ...prev };
+        addedLocal.forEach((g) => {
+          if (g.slot === 'dress') {
+            next.torso = null;
+            next.legs = null;
+          } else if (g.slot === 'torso' || g.slot === 'legs') {
+            next.dress = null;
+          }
+          next[g.slot] = g.id;
+        });
+        return next;
+      });
+      showMessage(`+${addedLocal.length} prenda${addedLocal.length > 1 ? 's' : ''} colgada${addedLocal.length > 1 ? 's' : ''} en tu Clóset ✨`);
+      return addedLocal.length;
+    }
+
+    showMessage(`+${addedLocal.length} prendas añadidas al armario`);
+    return addedLocal.length;
+  }, [profile, mood, showMessage]);
+
+  const deleteGarment = useCallback(async (id: string) => {
+    setGarments((prev) => prev.filter((g) => g.id !== id));
+    setEquipped((prev) => {
+      const next = { ...prev };
+      (Object.keys(next) as Array<keyof EquippedMap>).forEach((slot) => {
+        if (next[slot] === id) next[slot] = null;
+      });
+      return next;
+    });
+    if (profile && !profile.isGuest && supabase) {
+      await supabase.from('garments').delete().eq('id', id);
+    }
+    showMessage('Prenda eliminada');
+  }, [profile, showMessage]);
+
+  const updateCity = useCallback(async (city: CityPreset) => {
+    if (profile) {
+      setProfile({ ...profile, city });
+      if (!profile.isGuest && supabase) {
+        await supabase
+          .from('profiles')
+          .update({ city_name: city.name, city_lat: city.lat, city_lon: city.lon })
+          .eq('id', profile.id);
+      }
+    }
+    const w = await fetchWeather(city);
+    setWeather(w);
+    showMessage(`Clima actualizado: ${city.name} (${w.current.temp_c}°C)`);
+  }, [profile, showMessage]);
+
+  const toggleReminder = useCallback(async () => {
+    if (!profile) return;
+    const nextVal = !profile.reminderEnabled;
+    setProfile({ ...profile, reminderEnabled: nextVal });
+    if (!profile.isGuest && supabase) {
+      await supabase.from('profiles').update({ reminder_enabled: nextVal }).eq('id', profile.id);
+    }
+    showMessage(nextVal ? 'Recordatorio diario activado' : 'Recordatorio pausado');
+  }, [profile, showMessage]);
+
+  const value = useMemo<AppContextValue>(() => ({
+    ready,
+    profile,
+    garments,
+    outfits,
+    wearLogs,
+    equipped,
+    lockedSlots,
+    mood,
+    weather,
+    statusMessage,
+    isSupabaseReady: isSupabaseConfigured,
+    clearStatusMessage,
+    showMessage,
+    signIn,
+    signUp,
+    signOut,
+    continueAsGuest,
+    completeOnboarding,
+    applyMood,
+    stepLane,
+    equipGarment,
+    toggleAccessory,
+    toggleLock,
+    shuffleRecommendation,
+    saveTodayOutfit,
+    toggleFavoriteOutfit,
+    tryOutfitOnAvatar,
+    assignOutfitToDay,
+    addGarmentsFromPhoto,
+    deleteGarment,
+    updateCity,
+    toggleReminder,
+    refreshWeather,
+  }), [
+    ready, profile, garments, outfits, wearLogs, equipped, lockedSlots, mood, weather, statusMessage,
+    clearStatusMessage, showMessage, signIn, signUp, signOut, continueAsGuest, completeOnboarding,
+    applyMood, stepLane, equipGarment, toggleAccessory, toggleLock, shuffleRecommendation,
+    saveTodayOutfit, toggleFavoriteOutfit, tryOutfitOnAvatar, assignOutfitToDay,
+    addGarmentsFromPhoto, deleteGarment, updateCity, toggleReminder, refreshWeather,
+  ]);
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}

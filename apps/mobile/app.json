@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "me Fly",
+    "slug": "me-fly",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "mefly",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/brand/logo-me-fly.jpg",
+    "splash": {
+      "image": "./assets/brand/logo-me-fly.jpg",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF8F5"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mefly.closet"
+    },
+    "android": {
+      "package": "com.mefly.closet",
+      "adaptiveIcon": {
+        "backgroundColor": "#FAF8F5",
+        "foregroundImage": "./assets/brand/logo-me-fly.jpg"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/brand/logo-me-fly.jpg"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permite a me Fly acceder a tus fotos para digitalizar tus prendas.",
+          "cameraPermission": "Permite a me Fly usar la cámara para fotografiar tus outfits."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

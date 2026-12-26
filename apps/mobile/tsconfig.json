@@ -1,0 +1,19 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@supabase/auth-js": ["./node_modules/.pnpm/@supabase+auth-js@2.121.0/node_modules/@supabase/auth-js"],
+      "@supabase/postgrest-js": ["./node_modules/.pnpm/@supabase+postgrest-js@2.121.0/node_modules/@supabase/postgrest-js"],
+      "@supabase/storage-js": ["./node_modules/.pnpm/@supabase+storage-js@2.121.0/node_modules/@supabase/storage-js"],
+      "@supabase/realtime-js": ["./node_modules/.pnpm/@supabase+realtime-js@2.121.0/node_modules/@supabase/realtime-js"],
+      "@supabase/functions-js": ["./node_modules/.pnpm/@supabase+functions-js@2.121.0/node_modules/@supabase/functions-js"]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ]
+}
