@@ -2,6 +2,20 @@
   "installCommand": "cd apps/mobile && npm install --legacy-peer-deps --no-audit --no-fund",
   "buildCommand": "cd apps/mobile && EXPO_NO_TELEMETRY=1 npx expo export --platform web",
   "outputDirectory": "apps/mobile/dist",
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/_expo/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ]

@@ -113,9 +113,10 @@ def _load_garment_rgba(item: dict[str, Any]) -> Image.Image | None:
         if decoded is not None:
             return decoded
     svg_key = str(item.get("svg_key") or "")
-    layer_path = LAYERS_DIR / f"{svg_key}.png"
-    if layer_path.exists():
-        return Image.open(layer_path).convert("RGBA")
+    for ext in (".webp", ".png"):
+        layer_path = LAYERS_DIR / f"{svg_key}{ext}"
+        if layer_path.exists():
+            return Image.open(layer_path).convert("RGBA")
     return None
 
 

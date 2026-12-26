@@ -1,5 +1,15 @@
-import React, { useState } from 'react';
-import { Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  Image,
+  ImageBackground,
+  ImageSourcePropType,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../src/context/AppContext';
@@ -8,12 +18,43 @@ import { ARCHETYPE_OPTIONS, CITY_PRESETS } from '../src/lib/starterCloset';
 import { colors, fonts, radii } from '../src/theme/tokens';
 import { CityPreset } from '../src/types/models';
 
+const PRELOAD_STYLE_KEYS = ['Casual Chic', 'Oficina', 'Minimalista', 'Noche'] as const;
+
+function resolveAssetUri(asset: ImageSourcePropType): string | undefined {
+  if (typeof asset === 'string') return asset;
+  if (
+    asset &&
+    typeof asset === 'object' &&
+    'uri' in asset &&
+    typeof (asset as { uri?: unknown }).uri === 'string'
+  ) {
+    return (asset as { uri: string }).uri;
+  }
+  return Image.resolveAssetSource?.(asset)?.uri;
+}
+
 export default function OnboardingScreen() {
   const router = useRouter();
   const { profile, completeOnboarding, updateCity } = useApp();
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [selectedStyle, setSelectedStyle] = useState(profile?.archetype || 'Casual Chic');
   const [selectedCity, setSelectedCity] = useState<CityPreset>(profile?.city || CITY_PRESETS[0]);
+
+  // Preload Step 2 & 3 avatar cards while the user is reading Step 1
+  useEffect(() => {
+    PRELOAD_STYLE_KEYS.forEach((key) => {
+      const uri = resolveAssetUri(AVATAR_LOOKS[key]);
+      if (!uri) return;
+      if (Platform.OS === 'web') {
+        if (typeof window !== 'undefined') {
+          const img = new window.Image();
+          img.src = uri;
+        }
+      } else {
+        Image.prefetch(uri).catch(() => {});
+      }
+    });
+  }, []);
 
   const handleFinish = async () => {
     await updateCity(selectedCity);
@@ -166,7 +207,7 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
-  heroRoot: { flex: 1, backgroundColor: '#18181A' },
+  heroRoot: { flex: 1, backgroundColor: '#2A2420' },
   heroBg: { flex: 1, width: '100%', height: '100%' },
   scrimTop: {
     position: 'absolute',

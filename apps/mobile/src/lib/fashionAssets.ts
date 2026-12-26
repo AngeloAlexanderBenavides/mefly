@@ -1,16 +1,16 @@
 import { ImageSourcePropType } from 'react-native';
 
-export const ONBOARDING_HERO: ImageSourcePropType = require('../../assets/fashion/onboarding-hero.jpg');
+export const ONBOARDING_HERO: ImageSourcePropType = require('../../assets/fashion/onboarding-hero.webp');
 export const LOGO_CLEAN: ImageSourcePropType = require('../../assets/brand/logo-me-fly-clean.png');
 
 export const AVATAR_LOOKS: Record<string, ImageSourcePropType> = {
-  'Casual Chic': require('../../assets/fashion/avatar-casual.jpg'),
-  Oficina: require('../../assets/fashion/avatar-oficina.jpg'),
-  Minimalista: require('../../assets/fashion/avatar-minimal.jpg'),
-  Noche: require('../../assets/fashion/avatar-noche.jpg'),
-  Lluvia: require('../../assets/fashion/avatar-minimal.jpg'),
-  Boho: require('../../assets/fashion/avatar-oficina.jpg'),
-  Streetwear: require('../../assets/fashion/avatar-casual.jpg'),
+  'Casual Chic': require('../../assets/fashion/avatar-casual.webp'),
+  Oficina: require('../../assets/fashion/avatar-oficina.webp'),
+  Minimalista: require('../../assets/fashion/avatar-minimal.webp'),
+  Noche: require('../../assets/fashion/avatar-noche.webp'),
+  Lluvia: require('../../assets/fashion/avatar-minimal.webp'),
+  Boho: require('../../assets/fashion/avatar-oficina.webp'),
+  Streetwear: require('../../assets/fashion/avatar-casual.webp'),
 };
 
 export const AVATAR_LOOK_SEQUENCE = [
@@ -21,29 +21,29 @@ export const AVATAR_LOOK_SEQUENCE = [
 ] as const;
 
 export const GARMENT_IMAGES: Record<string, ImageSourcePropType> = {
-  top_white: require('../../assets/fashion/item-top-white.jpg'),
-  knit_stripe: require('../../assets/fashion/item-knit-stripe.jpg'),
-  blazer_camel: require('../../assets/fashion/item-blazer-camel.jpg'),
-  pants_beige: require('../../assets/fashion/item-pants-beige.jpg'),
-  jeans_light: require('../../assets/fashion/item-jeans-light.jpg'),
-  skirt_pleated: require('../../assets/fashion/item-skirt-pleated.jpg'),
-  dress_black: require('../../assets/fashion/item-dress-black.jpg'),
-  sneakers_white: require('../../assets/fashion/item-sneakers-white.jpg'),
-  loafers_cream: require('../../assets/fashion/item-loafers-cream.jpg'),
-  bag_shoulder: require('../../assets/fashion/item-bag-shoulder.jpg'),
+  top_white: require('../../assets/fashion/item-top-white.webp'),
+  knit_stripe: require('../../assets/fashion/item-knit-stripe.webp'),
+  blazer_camel: require('../../assets/fashion/item-blazer-camel.webp'),
+  pants_beige: require('../../assets/fashion/item-pants-beige.webp'),
+  jeans_light: require('../../assets/fashion/item-jeans-light.webp'),
+  skirt_pleated: require('../../assets/fashion/item-skirt-pleated.webp'),
+  dress_black: require('../../assets/fashion/item-dress-black.webp'),
+  sneakers_white: require('../../assets/fashion/item-sneakers-white.webp'),
+  loafers_cream: require('../../assets/fashion/item-loafers-cream.webp'),
+  bag_shoulder: require('../../assets/fashion/item-bag-shoulder.webp'),
 };
 
 export const GARMENT_LAYERS: Record<string, ImageSourcePropType> = {
-  top_white: require('../../assets/fashion/layers/top_white.png'),
-  knit_stripe: require('../../assets/fashion/layers/knit_stripe.png'),
-  blazer_camel: require('../../assets/fashion/layers/blazer_camel.png'),
-  pants_beige: require('../../assets/fashion/layers/pants_beige.png'),
-  jeans_light: require('../../assets/fashion/layers/jeans_light.png'),
-  skirt_pleated: require('../../assets/fashion/layers/skirt_pleated.png'),
-  dress_black: require('../../assets/fashion/layers/dress_black.png'),
-  sneakers_white: require('../../assets/fashion/layers/sneakers_white.png'),
-  loafers_cream: require('../../assets/fashion/layers/loafers_cream.png'),
-  bag_shoulder: require('../../assets/fashion/layers/bag_shoulder.png'),
+  top_white: require('../../assets/fashion/layers/top_white.webp'),
+  knit_stripe: require('../../assets/fashion/layers/knit_stripe.webp'),
+  blazer_camel: require('../../assets/fashion/layers/blazer_camel.webp'),
+  pants_beige: require('../../assets/fashion/layers/pants_beige.webp'),
+  jeans_light: require('../../assets/fashion/layers/jeans_light.webp'),
+  skirt_pleated: require('../../assets/fashion/layers/skirt_pleated.webp'),
+  dress_black: require('../../assets/fashion/layers/dress_black.webp'),
+  sneakers_white: require('../../assets/fashion/layers/sneakers_white.webp'),
+  loafers_cream: require('../../assets/fashion/layers/loafers_cream.webp'),
+  bag_shoulder: require('../../assets/fashion/layers/bag_shoulder.webp'),
 };
 
 export function resolveGarmentImage(svgKey: string): ImageSourcePropType {
