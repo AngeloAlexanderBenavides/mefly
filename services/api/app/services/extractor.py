@@ -1,12 +1,21 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 from abc import ABC, abstractmethod
 from collections import deque
 from io import BytesIO
 from typing import Any
 
+import httpx
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+
+from app.config import settings
+from app.services.ai_tryoff import (
+    detect_garments_gemini,
+    extract_garment_flux2_tryoff,
+    prepare_reference_jpeg,
+)
 
 
 NAMED_COLORS: list[tuple[str, str, tuple[int, int, int]]] = [
@@ -95,7 +104,6 @@ def cutout_garment_data_url(crop_img: Image.Image, max_dim: int = 420) -> str:
         return _encode_png_data_url(im.convert("RGBA"))
 
     px = im.load()
-    # Estimate corner background reference
     inset = max(1, min(4, w // 12, h // 12))
     corners = [
         px[inset, inset],
@@ -105,7 +113,6 @@ def cutout_garment_data_url(crop_img: Image.Image, max_dim: int = 420) -> str:
     ]
     bg_avg = tuple(sum(c[i] for c in corners) // 4 for i in range(3))
 
-    # Flood-fill from outer border against corner background reference
     tol = 28.0
     visited = bytearray(w * h)
     q: deque[tuple[int, int]] = deque()
@@ -141,7 +148,6 @@ def cutout_garment_data_url(crop_img: Image.Image, max_dim: int = 420) -> str:
     removed = sum(visited)
     total = w * h
     if removed > total * 0.90 or removed < total * 0.04:
-        # Fallback: clean soft-rounded rectangle crop preserving the full garment
         mask = Image.new("L", (w, h), 0)
         d = ImageDraw.Draw(mask)
         rad = max(12, min(w, h) // 10)
@@ -179,7 +185,7 @@ def cutout_garment_data_url(crop_img: Image.Image, max_dim: int = 420) -> str:
 
 
 class GarmentExtractor(ABC):
-    """Contract for garment extraction providers (local preview now, Gemini/SAM2 next)."""
+    """Contract for garment extraction providers."""
 
     @abstractmethod
     async def analyze(self, image_bytes: bytes, filename: str, mode: str = "outfit", slot: str = "torso") -> dict[str, Any]:
@@ -187,11 +193,7 @@ class GarmentExtractor(ABC):
 
 
 class LocalPreviewExtractor(GarmentExtractor):
-    """Lightweight Pillow analyzer that extracts real dominant colors and PNG cutouts by zone.
-
-    Replace this class with GeminiVision + SegFormer/SAM2 in Phase 2 without
-    changing the FastAPI contract or mobile client.
-    """
+    """Lightweight Pillow analyzer that extracts real dominant colors and PNG cutouts by zone."""
 
     async def analyze(self, image_bytes: bytes, filename: str, mode: str = "outfit", slot: str = "torso") -> dict[str, Any]:
         img = Image.open(BytesIO(image_bytes))
@@ -205,7 +207,7 @@ class LocalPreviewExtractor(GarmentExtractor):
             cutout_url = cutout_garment_data_url(img, max_dim=440)
             return {
                 "provider": "local_cutout",
-                "ai_ready_note": "Recorte PNG transparente listo para vestir directamente en tu Avatar central. Conecta SegFormer/SAM 2 o FASHN en .env para fondos complejos.",
+                "ai_ready_note": "Recorte local listo. Configura GEMINI_API_KEY + CF_API_TOKEN para extracción IA sin cuerpo.",
                 "filename": filename,
                 "image": {"width": width, "height": height, "orientation": "portrait" if height >= width else "landscape"},
                 "detected_style": "Casual Chic",
@@ -225,7 +227,6 @@ class LocalPreviewExtractor(GarmentExtractor):
                 ],
             }
 
-        # Outfit mode: crop 3 horizontal body zones and generate PNG cutout for each
         def crop_zone(t: float, b: float, pad_x: float = 0.14) -> Image.Image:
             return img.crop((int(width * pad_x), int(height * t), int(width * (1.0 - pad_x)), int(height * b)))
 
@@ -274,7 +275,7 @@ class LocalPreviewExtractor(GarmentExtractor):
 
         return {
             "provider": "local_cutout",
-            "ai_ready_note": "Recortes PNG por zona generados localmente. Para prendas de fondo complejo, sube en modo '1 Prenda' sobre fondo liso o conecta SAM 2 / Gemini.",
+            "ai_ready_note": "Recortes PNG por zona generados localmente. Configura GEMINI_API_KEY + CF_API_TOKEN para extracción IA limpia.",
             "filename": filename,
             "image": {"width": width, "height": height, "orientation": "portrait" if height >= width else "landscape"},
             "detected_style": "Casual Chic",
@@ -282,5 +283,85 @@ class LocalPreviewExtractor(GarmentExtractor):
         }
 
 
+class HybridAITryOffExtractor(GarmentExtractor):
+    """2-stage AI Try-Off extractor:
+
+    1. Gemini 3.5 Flash Lite detects all garments, labels, colors, style tags, and boxes.
+    2. Cloudflare Workers AI FLUX.2 Klein 4B extracts each garment flat-lay without body/arms,
+       and Pillow strips the pure-white backdrop into a compact RGBA WebP.
+    Falls back cleanly to box crop or local preview if any external stage fails.
+    """
+
+    async def analyze(self, image_bytes: bytes, filename: str, mode: str = "outfit", slot: str = "torso") -> dict[str, Any]:
+        try:
+            ref_jpeg, orig_w, orig_h = prepare_reference_jpeg(image_bytes, max_dim=896)
+            detected_style, items = await detect_garments_gemini(ref_jpeg, mode=mode, preferred_slot=slot)
+            if not items:
+                raise ValueError("No garments detected by Gemini")
+        except Exception:
+            return await LocalPreviewExtractor().analyze(image_bytes, filename, mode=mode, slot=slot)
+
+        orig_img = ImageOps.exif_transpose(Image.open(BytesIO(image_bytes))).convert("RGB")
+        cf_ready = bool(settings.cf_account_id and settings.cf_api_token)
+        tryoff_successes = 0
+
+        if cf_ready:
+            sem = asyncio.Semaphore(4)
+            async with httpx.AsyncClient(timeout=35.0) as client:
+                async def _run_one(item: dict[str, Any]) -> str | None:
+                    async with sem:
+                        return await extract_garment_flux2_tryoff(ref_jpeg, item, client)
+
+                cutouts = await asyncio.gather(*(_run_one(it) for it in items))
+        else:
+            cutouts = [None] * len(items)
+
+        candidates: list[dict[str, Any]] = []
+        for item, ai_cutout in zip(items, cutouts):
+            if ai_cutout:
+                cutout_url = ai_cutout
+                tryoff_successes += 1
+            else:
+                y1, x1, y2, x2 = item["box_2d"]
+                crop = orig_img.crop((
+                    int(orig_w * (x1 / 1000.0)),
+                    int(orig_h * (y1 / 1000.0)),
+                    max(int(orig_w * (x1 / 1000.0)) + 2, int(orig_w * (x2 / 1000.0))),
+                    max(int(orig_h * (y1 / 1000.0)) + 2, int(orig_h * (y2 / 1000.0))),
+                ))
+                cutout_url = cutout_garment_data_url(crop, max_dim=400)
+
+            candidates.append({
+                "name": item["name"],
+                "category": item["category"],
+                "slot": item["slot"],
+                "color": item["color"],
+                "color_hex": item["color_hex"],
+                "svg_key": item["svg_key"],
+                "confidence": item["confidence"],
+                "warmth_level": item["warmth_level"],
+                "style_tags": item["style_tags"],
+                "cutout_data_url": cutout_url,
+            })
+
+        if tryoff_successes > 0:
+            provider = "gemini+cf_flux2_tryoff"
+            note = f"✨ Try-Off IA: {tryoff_successes}/{len(candidates)} prendas extraídas sin fondo ni cuerpo."
+        else:
+            provider = "gemini_crop"
+            note = "Prendas detectadas con Gemini Vision. Configura Cloudflare Workers AI para extracción sin cuerpo."
+
+        return {
+            "provider": provider,
+            "ai_ready_note": note,
+            "filename": filename,
+            "image": {"width": orig_w, "height": orig_h, "orientation": "portrait" if orig_h >= orig_w else "landscape"},
+            "detected_style": detected_style,
+            "candidates": candidates,
+        }
+
+
 def get_extractor() -> GarmentExtractor:
+    if settings.gemini_api_key:
+        return HybridAITryOffExtractor()
     return LocalPreviewExtractor()

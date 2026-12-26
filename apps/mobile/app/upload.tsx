@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, ImageSourcePropType, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,16 +20,30 @@ const SLOT_CHIPS: Array<{ key: GarmentSlot; label: string }> = [
   { key: 'bag', label: 'Bolso' },
 ];
 
+function resolveAssetUri(asset: ImageSourcePropType): string {
+  if (typeof asset === 'string') return asset;
+  if (
+    asset &&
+    typeof asset === 'object' &&
+    'uri' in asset &&
+    typeof (asset as { uri?: unknown }).uri === 'string'
+  ) {
+    return (asset as { uri: string }).uri;
+  }
+  return Image.resolveAssetSource?.(asset)?.uri ?? '';
+}
+
 export default function UploadScreen() {
   const router = useRouter();
   const { addGarmentsFromPhoto, showMessage } = useApp();
 
-  const [mode, setMode] = useState<'single' | 'outfit'>('single');
+  const [mode, setMode] = useState<'single' | 'outfit'>('outfit');
   const [selectedSlot, setSelectedSlot] = useState<GarmentSlot>('torso');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [candidates, setCandidates] = useState<PhotoCandidate[]>([]);
+  const [provider, setProvider] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   const pickImage = async (useCamera: boolean) => {
@@ -58,16 +72,18 @@ export default function UploadScreen() {
   };
 
   const handleAnalyze = async () => {
-    const uriToUse = photoUri ?? Image.resolveAssetSource(DEMO_ASSET).uri;
+    const uriToUse = photoUri ?? resolveAssetUri(DEMO_ASSET);
     if (!photoUri) setPhotoUri(uriToUse);
 
     setAnalyzing(true);
+    setProvider(null);
     const res = await analyzeOutfitPhoto(
       uriToUse,
       photoUri ? 'garment.jpg' : 'demo-outfit.jpg',
       { mode, slot: selectedSlot }
     );
     setCandidates(res.candidates);
+    setProvider(res.provider);
     setNote(res.note);
     setAnalyzing(false);
   };
@@ -158,7 +174,11 @@ export default function UploadScreen() {
           {analyzing && (
             <View style={styles.scanOverlay}>
               <ActivityIndicator color="#FFFFFF" size="large" />
-              <Text style={styles.scanText}>Recortando prenda…</Text>
+              <Text style={styles.scanText}>
+                {mode === 'outfit'
+                  ? 'Detectando prendas y creando recortes de estudio…'
+                  : 'Limpiando prenda en estudio IA…'}
+              </Text>
             </View>
           )}
         </View>
@@ -205,7 +225,7 @@ export default function UploadScreen() {
                       style={styles.itemNameInput}
                     />
                     <Text style={styles.itemSub}>
-                      {c.category} · {c.color} · {c.cutout_data_url ? '✨ Luz de estudio' : `${Math.round(c.confidence * 100)}%`}
+                      {c.category} · {c.color} · {provider === 'gemini+cf_flux2_tryoff' ? '✨ Try-Off IA' : c.cutout_data_url ? '✨ Luz de estudio' : `${Math.round(c.confidence * 100)}%`}
                     </Text>
                   </View>
                   <Ionicons

@@ -5,7 +5,7 @@ const EXPLICIT_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(
 const isLocalHostWeb =
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-export const API_BASE_URL = EXPLICIT_API_URL || (isLocalHostWeb ? 'http://localhost:8000' : '');
+export const API_BASE_URL = EXPLICIT_API_URL || (isLocalHostWeb ? 'http://localhost:8000' : 'https://mefly-ecc.vercel.app');
 
 export async function fetchWeather(city: CityPreset): Promise<WeatherData> {
   if (API_BASE_URL) {
@@ -179,10 +179,13 @@ export async function analyzeOutfitPhoto(
   form.append('mode', options?.mode ?? 'outfit');
   form.append('slot', options?.slot ?? 'torso');
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 55000);
   try {
     const res = await fetch(`${API_BASE_URL}/api/photos/analyze`, {
       method: 'POST',
       body: form,
+      signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -193,6 +196,8 @@ export async function analyzeOutfitPhoto(
     };
   } catch {
     return fallbackResult;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
