@@ -8,3 +8,4 @@ export * from './locations';
 export * from './platform';
 export * from './starterCloset';
 export * from './supabase';
+export * from './webCamera';

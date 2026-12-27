@@ -11,12 +11,14 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
   CameraViewfinder,
   CameraViewfinderHandle,
 } from '../upload/CameraViewfinder';
 import { normalizeWebPhotoDataUrl } from '../../lib/cardExport';
-import { USE_NATIVE_DRIVER, webBackdropBlur } from '../../lib/platform';
+import { IS_MOBILE_WEB, USE_NATIVE_DRIVER, webBackdropBlur } from '../../lib/platform';
+import { openWebNativeCamera } from '../../lib/webCamera';
 import { colors, fonts, radii } from '../../theme/tokens';
 
 interface QuickLookCameraModalProps {
@@ -38,7 +40,7 @@ export function QuickLookCameraModal({
 
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [cameraLive, setCameraLive] = useState(false);
-  const [showPermissionOverlay, setShowPermissionOverlay] = useState(true);
+  const [showPermissionOverlay, setShowPermissionOverlay] = useState(!IS_MOBILE_WEB);
   const [permissionDenied, setPermissionDenied] = useState(false);
 
   // Stop live stream whenever modal closes or unmounts
@@ -46,6 +48,11 @@ export function QuickLookCameraModal({
     if (!visible) {
       cameraRef.current?.stopCamera();
       setCameraLive(false);
+      return;
+    }
+
+    if (IS_MOBILE_WEB) {
+      setShowPermissionOverlay(false);
       return;
     }
 
@@ -124,6 +131,13 @@ export function QuickLookCameraModal({
   };
 
   const handleRequestCamera = async () => {
+    if (IS_MOBILE_WEB) {
+      openWebNativeCamera(facingMode, (uri) => {
+        onCapture(uri);
+        onClose();
+      });
+      return;
+    }
     if (Platform.OS !== 'web') {
       await openNativeCamera();
       return;
@@ -167,6 +181,13 @@ export function QuickLookCameraModal({
   };
 
   const handleShutter = async () => {
+    if (IS_MOBILE_WEB) {
+      openWebNativeCamera(facingMode, (uri) => {
+        onCapture(uri);
+        onClose();
+      });
+      return;
+    }
     if (cameraLive && Platform.OS === 'web') {
       const frame = cameraRef.current?.captureFrame();
       if (frame) {
@@ -186,6 +207,10 @@ export function QuickLookCameraModal({
   const handleFlip = async () => {
     const nextFacing = facingMode === 'user' ? 'environment' : 'user';
     setFacingMode(nextFacing);
+    if (IS_MOBILE_WEB) {
+      onNotify?.(nextFacing === 'user' ? 'Cámara frontal lista' : 'Cámara trasera lista');
+      return;
+    }
     if (cameraLive && Platform.OS === 'web') {
       const res = await cameraRef.current?.startCamera(nextFacing);
       setCameraLive(res === 'live');
@@ -208,17 +233,35 @@ export function QuickLookCameraModal({
           facingMode={facingMode}
           isLive={cameraLive}
           hideSilhouette
-          guideLabel="Encuadra tu look para la portada"
-          onNativeCapture={(uri) => {
-            cameraRef.current?.stopCamera();
-            setCameraLive(false);
-            onCapture(uri);
-            onClose();
-          }}
+          guideLabel={
+            IS_MOBILE_WEB
+              ? 'Toca el botón para abrir tu cámara'
+              : 'Encuadra tu look para la portada'
+          }
         />
 
-        <View style={styles.scrimTop} pointerEvents="none" />
-        <View style={styles.scrimBottom} pointerEvents="none" />
+        <View style={styles.scrimTop} pointerEvents="none">
+          <Svg width="100%" height="100%" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="qlScrimTop" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor="#121214" stopOpacity={0.52} />
+                <Stop offset="100%" stopColor="#121214" stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect x={0} y={0} width="100%" height="100%" fill="url(#qlScrimTop)" />
+          </Svg>
+        </View>
+        <View style={styles.scrimBottom} pointerEvents="none">
+          <Svg width="100%" height="100%" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="qlScrimBot" x1="0" y1="1" x2="0" y2="0">
+                <Stop offset="0%" stopColor="#121214" stopOpacity={0.58} />
+                <Stop offset="100%" stopColor="#121214" stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect x={0} y={0} width="100%" height="100%" fill="url(#qlScrimBot)" />
+          </Svg>
+        </View>
 
         {/* Top bar */}
         <View style={[styles.topBar, { paddingTop: Math.max(16, insets.top + 10) }]}>
@@ -266,7 +309,9 @@ export function QuickLookCameraModal({
             >
               <Ionicons name="camera-reverse-outline" size={21} color="#FAF8F5" />
             </Pressable>
-            <Text style={styles.sideLabel}>Voltear</Text>
+            <Text style={styles.sideLabel}>
+              {IS_MOBILE_WEB ? (facingMode === 'user' ? 'Frontal' : 'Trasera') : 'Voltear'}
+            </Text>
           </View>
         </View>
 
@@ -322,7 +367,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 120,
-    backgroundColor: 'rgba(18, 18, 20, 0.45)',
     zIndex: 2,
   },
   scrimBottom: {
@@ -331,7 +375,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 168,
-    backgroundColor: 'rgba(18, 18, 20, 0.56)',
     zIndex: 2,
   },
   topBar: {

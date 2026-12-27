@@ -11,12 +11,9 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { normalizeWebPhotoDataUrl } from '../../lib/cardExport';
 import { IS_WEB } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 
@@ -49,7 +46,6 @@ interface CameraViewfinderProps {
   capturedUri?: string | null;
   guideLabel?: string;
   hideSilhouette?: boolean;
-  onNativeCapture?: (uri: string) => void;
 }
 
 function buildBaseVideoConstraints(facing: 'environment' | 'user'): MediaTrackConstraints {
@@ -74,11 +70,9 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
       capturedUri,
       guideLabel,
       hideSilhouette = false,
-      onNativeCapture,
     },
     ref
   ) {
-    const { width: winW } = useWindowDimensions();
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const [zoomRange, setZoomRange] = useState<ZoomRange | null>(null);
@@ -236,33 +230,6 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
       setStreamMatchesViewport(streamIsPortrait === viewportIsPortrait);
     }, []);
 
-    const triggerNativeCameraInput = useCallback(() => {
-      if (!IS_WEB || !onNativeCapture || typeof document === 'undefined') return;
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.setAttribute('capture', facingMode === 'user' ? 'user' : 'environment');
-      input.style.position = 'fixed';
-      input.style.opacity = '0';
-      input.style.pointerEvents = 'none';
-      input.onchange = () => {
-        const file = input.files?.[0];
-        if (input.parentNode) input.parentNode.removeChild(input);
-        if (!file) return;
-        const tempUrl = URL.createObjectURL(file);
-        void normalizeWebPhotoDataUrl(tempUrl, 1280)
-          .then((dataUrl) => {
-            stopCamera();
-            onNativeCapture(dataUrl);
-          })
-          .finally(() => {
-            URL.revokeObjectURL(tempUrl);
-          });
-      };
-      document.body.appendChild(input);
-      input.click();
-    }, [facingMode, onNativeCapture, stopCamera]);
-
     const captureFrame = useCallback((): string | null => {
       if (!IS_WEB) return null;
       const video = videoRef.current;
@@ -314,8 +281,6 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
     const isOutfit = mode === 'outfit';
     const showZoomToggle =
       isLive && !capturedUri && zoomRange !== null && zoomRange.min <= 0.85;
-    const showNativeBtn =
-      IS_WEB && isLive && !capturedUri && Boolean(onNativeCapture) && winW < 640;
     const ultraWideValue = zoomRange ? zoomRange.min : 0.5;
     const standardValue = zoomRange ? Math.max(zoomRange.min, Math.min(1, zoomRange.max)) : 1;
 
@@ -462,17 +427,6 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
               </View>
             )}
 
-            {showNativeBtn && (
-              <Pressable
-                style={({ pressed }) => [styles.nativeBtn, pressed && styles.nativeBtnPressed]}
-                onPress={triggerNativeCameraInput}
-                accessibilityRole="button"
-                accessibilityLabel="Usar cámara del teléfono"
-              >
-                <Ionicons name="camera-outline" size={14} color="#FAF8F5" />
-                <Text style={styles.nativeBtnText}>Usar cámara del teléfono</Text>
-              </Pressable>
-            )}
           </View>
         )}
       </View>
@@ -590,25 +544,5 @@ const styles = StyleSheet.create({
   },
   zoomTextActive: {
     color: '#18181A',
-  },
-  nativeBtn: {
-    marginTop: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(28, 28, 31, 0.68)',
-    borderWidth: 1,
-    borderColor: 'rgba(250, 248, 245, 0.22)',
-  },
-  nativeBtnPressed: {
-    opacity: 0.8,
-  },
-  nativeBtnText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 11.5,
-    color: '#FAF8F5',
   },
 });

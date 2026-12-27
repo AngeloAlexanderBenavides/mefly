@@ -230,7 +230,7 @@ async function inlineCardImages(root: HTMLElement): Promise<() => void> {
       const prevCrossOrigin = img.getAttribute('crossorigin');
       img.setAttribute('src', dataUrl);
       if (typeof img.decode === 'function') {
-        decodePromises.push(img.decode().catch(() => {}));
+        decodePromises.push(img.decode().catch(() => { }));
       }
       restoreFns.push(() => {
         if (prevAttr !== null) img.setAttribute('src', prevAttr);

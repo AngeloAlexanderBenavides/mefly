@@ -2,6 +2,10 @@ import { Platform, ViewStyle } from 'react-native';
 
 export const IS_WEB = Platform.OS === 'web';
 export const USE_NATIVE_DRIVER = Platform.OS !== 'web';
+export const IS_MOBILE_WEB =
+  IS_WEB &&
+  typeof navigator !== 'undefined' &&
+  /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
 /** Blur the currently focused DOM element on web before modal/tab transitions to prevent aria-hidden warnings. */
 export function blurActiveWeb(): void {

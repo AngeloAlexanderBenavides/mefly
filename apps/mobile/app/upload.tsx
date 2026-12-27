@@ -10,6 +10,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
   CameraPermissionOverlay,
   CameraViewfinder,
@@ -18,7 +19,7 @@ import {
 } from '../src/components/upload';
 import { useApp } from '../src/context/AppContext';
 import { usePhotoUploadFlow } from '../src/hooks';
-import { webBackdropBlur } from '../src/lib/platform';
+import { IS_MOBILE_WEB, webBackdropBlur } from '../src/lib/platform';
 import { colors, fonts, radii } from '../src/theme/tokens';
 import type { GarmentSlot } from '../src/types/models';
 
@@ -105,11 +106,37 @@ export default function UploadScreen() {
         facingMode={flow.facingMode}
         isLive={flow.cameraLive}
         capturedUri={flow.photoUri}
-        onNativeCapture={flow.handleNativeWebPhoto}
+        guideLabel={
+          IS_MOBILE_WEB
+            ? flow.mode === 'outfit'
+              ? 'Toca el botón para abrir tu cámara (look completo)'
+              : 'Toca el botón para abrir tu cámara (1 prenda)'
+            : undefined
+        }
       />
 
-      <View style={styles.scrimTop} pointerEvents="none" />
-      <View style={styles.scrimBottom} pointerEvents="none" />
+      <View style={styles.scrimTop} pointerEvents="none">
+        <Svg width="100%" height="100%" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="upScrimTop" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor="#121214" stopOpacity={0.52} />
+              <Stop offset="100%" stopColor="#121214" stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width="100%" height="100%" fill="url(#upScrimTop)" />
+        </Svg>
+      </View>
+      <View style={styles.scrimBottom} pointerEvents="none">
+        <Svg width="100%" height="100%" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="upScrimBot" x1="0" y1="1" x2="0" y2="0">
+              <Stop offset="0%" stopColor="#121214" stopOpacity={0.58} />
+              <Stop offset="100%" stopColor="#121214" stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width="100%" height="100%" fill="url(#upScrimBot)" />
+        </Svg>
+      </View>
 
       <View style={[styles.topBar, { paddingTop: Math.max(16, insets.top + 10) }]}>
         <View style={[styles.modeSwitch, webGlass]}>
@@ -198,7 +225,9 @@ export default function UploadScreen() {
           >
             <Ionicons name="camera-reverse-outline" size={21} color="#FAF8F5" />
           </Pressable>
-          <Text style={styles.sideLabel}>Voltear</Text>
+          <Text style={styles.sideLabel}>
+            {IS_MOBILE_WEB ? (flow.facingMode === 'user' ? 'Frontal' : 'Trasera') : 'Voltear'}
+          </Text>
         </View>
       </View>
 
@@ -228,7 +257,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 120,
-    backgroundColor: 'rgba(18, 18, 20, 0.45)',
     zIndex: 2,
   },
   scrimBottom: {
@@ -237,7 +265,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 168,
-    backgroundColor: 'rgba(18, 18, 20, 0.56)',
     zIndex: 2,
   },
   topBar: {

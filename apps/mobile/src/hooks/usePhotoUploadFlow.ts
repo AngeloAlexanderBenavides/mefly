@@ -3,7 +3,8 @@ import { Animated } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import type { CameraViewfinderHandle } from '../components/upload/CameraViewfinder';
 import { analyzeOutfitPhoto, ExtractionProgressEvent } from '../lib/api';
-import { IS_WEB, USE_NATIVE_DRIVER } from '../lib/platform';
+import { IS_MOBILE_WEB, IS_WEB, USE_NATIVE_DRIVER } from '../lib/platform';
+import { openWebNativeCamera } from '../lib/webCamera';
 import type { GarmentSlot, PhotoCandidate } from '../types/models';
 
 export type UploadStage = 'camera' | 'processing' | 'results';
@@ -33,7 +34,7 @@ export function usePhotoUploadFlow({
   const [selectedSlot, setSelectedSlot] = useState<GarmentSlot>('torso');
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [cameraLive, setCameraLive] = useState(false);
-  const [showPermissionOverlay, setShowPermissionOverlay] = useState(true);
+  const [showPermissionOverlay, setShowPermissionOverlay] = useState(!IS_MOBILE_WEB);
   const [permissionDenied, setPermissionDenied] = useState(false);
 
   const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -50,7 +51,7 @@ export function usePhotoUploadFlow({
   }, []);
 
   useEffect(() => {
-    if (!IS_WEB) return;
+    if (!IS_WEB || IS_MOBILE_WEB) return;
     let active = true;
     const checkPermission = async () => {
       try {
@@ -148,6 +149,10 @@ export function usePhotoUploadFlow({
   };
 
   const handleRequestCamera = async () => {
+    if (IS_MOBILE_WEB) {
+      openWebNativeCamera(facingMode, handleNativeWebPhoto);
+      return;
+    }
     if (!IS_WEB) {
       await openNativeCameraFallback();
       return;
@@ -198,6 +203,10 @@ export function usePhotoUploadFlow({
   };
 
   const handleShutter = async () => {
+    if (IS_MOBILE_WEB) {
+      openWebNativeCamera(facingMode, handleNativeWebPhoto);
+      return;
+    }
     if (cameraLive && IS_WEB) {
       const frameDataUrl = cameraRef.current?.captureFrame();
       if (frameDataUrl) {
@@ -212,6 +221,10 @@ export function usePhotoUploadFlow({
   const handleFlipCamera = async () => {
     const nextFacing = facingMode === 'environment' ? 'user' : 'environment';
     setFacingMode(nextFacing);
+    if (IS_MOBILE_WEB) {
+      showMessage(nextFacing === 'user' ? 'Cámara frontal lista' : 'Cámara trasera lista');
+      return;
+    }
     if (cameraLive && IS_WEB) {
       const res = await cameraRef.current?.startCamera(nextFacing);
       setCameraLive(res === 'live');
