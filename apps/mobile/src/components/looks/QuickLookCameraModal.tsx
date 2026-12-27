@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Text,
   View,
-  ViewStyle,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +15,8 @@ import {
   CameraViewfinder,
   CameraViewfinderHandle,
 } from '../upload/CameraViewfinder';
-import { USE_NATIVE_DRIVER } from '../../lib/platform';
+import { normalizeWebPhotoDataUrl } from '../../lib/cardExport';
+import { USE_NATIVE_DRIVER, webBackdropBlur } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 
 interface QuickLookCameraModalProps {
@@ -157,7 +157,8 @@ export function QuickLookCameraModal({
       if (!res.canceled && res.assets[0]?.uri) {
         cameraRef.current?.stopCamera();
         setCameraLive(false);
-        onCapture(res.assets[0].uri);
+        const safeUri = await normalizeWebPhotoDataUrl(res.assets[0].uri, 1280);
+        onCapture(safeUri);
         onClose();
       }
     } catch {
@@ -191,13 +192,7 @@ export function QuickLookCameraModal({
     }
   };
 
-  const webGlass =
-    Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(14px)',
-          WebkitBackdropFilter: 'blur(14px)',
-        } as unknown as ViewStyle)
-      : undefined;
+  const webGlass = webBackdropBlur(14);
 
   return (
     <Modal

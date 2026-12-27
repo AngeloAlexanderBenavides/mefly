@@ -1,17 +1,16 @@
 import React, { useState } from 'react';
 import {
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
-  ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { downloadCardPng, shareCardPng } from '../../lib/cardExport';
+import { webBackdropBlur } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { MagazineCard } from '../magazine/MagazineCard';
 import { MagazineTemplatePicker } from '../magazine/MagazineTemplatePicker';
@@ -45,13 +44,7 @@ export function ShareMagazineModal({
   const insets = useSafeAreaInsets();
   const [exporting, setExporting] = useState<'save' | 'share' | null>(null);
 
-  const webBlur =
-    Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(4px)',
-          WebkitBackdropFilter: 'blur(4px)',
-        } as unknown as ViewStyle)
-      : undefined;
+  const webBlur = webBackdropBlur(4);
 
   if (!visible || !look) return null;
 

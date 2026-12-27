@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlatlayCollage } from '../FlatlayCollage';
 import { shareCardPng } from '../../lib/cardExport';
+import { webBackdropBlur } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 import type { Garment, Outfit, Profile } from '../../types/models';
 
@@ -63,13 +64,7 @@ export function ProfileShareModal({
   const slug = profile.publicSlug || '';
   const profileUrl = slug ? `${WEB_ORIGIN}/u/${slug}` : WEB_ORIGIN;
 
-  const webBlurStyle =
-    Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        } as unknown as ViewStyle)
-      : undefined;
+  const webBlurStyle = webBackdropBlur(8);
 
   const webCardGradient =
     Platform.OS === 'web'

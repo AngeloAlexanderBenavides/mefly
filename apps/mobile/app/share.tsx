@@ -12,7 +12,11 @@ import {
   type MagazineTemplate,
 } from '../src/components/magazine';
 import { useApp } from '../src/context/AppContext';
-import { downloadCardPng, shareCardPng } from '../src/lib/cardExport';
+import {
+  downloadCardPng,
+  normalizeWebPhotoDataUrl,
+  shareCardPng,
+} from '../src/lib/cardExport';
 import { formatShortDateEs } from '../src/lib/formatters';
 import { colors, fonts, radii } from '../src/theme/tokens';
 import type { Garment } from '../src/types/models';
@@ -83,7 +87,8 @@ export default function ShareCardScreen() {
         quality: 0.85,
       });
       if (!result.canceled && result.assets[0]?.uri) {
-        setPhotoUri(result.assets[0].uri);
+        const safeUri = await normalizeWebPhotoDataUrl(result.assets[0].uri, 1280);
+        setPhotoUri(safeUri);
         showMessage('Foto cargada en tu portada de revista');
       }
     } catch {
