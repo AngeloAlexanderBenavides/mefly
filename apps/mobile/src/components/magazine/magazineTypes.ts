@@ -2,7 +2,7 @@ import type { ImageSourcePropType } from 'react-native';
 import { resolveGarmentLayer } from '../../lib/fashionAssets';
 import type { Garment } from '../../types/models';
 
-export type MagazineTemplate = 'catalog' | 'editorial' | 'studio';
+export type MagazineTemplate = 'catalog' | 'editorial' | 'studio' | 'polaroid' | 'minimal';
 
 export interface MagazineLookData {
   title: string;

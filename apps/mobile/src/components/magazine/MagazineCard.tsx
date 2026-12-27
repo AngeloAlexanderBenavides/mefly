@@ -4,6 +4,8 @@ import { colors } from '../../theme/tokens';
 import type { MagazineLookData, MagazineTemplate } from './magazineTypes';
 import { TemplateCatalogCover } from './TemplateCatalogCover';
 import { TemplateEditorialSide } from './TemplateEditorialSide';
+import { TemplateMinimalCover } from './TemplateMinimalCover';
+import { TemplatePolaroidGrid } from './TemplatePolaroidGrid';
 import { TemplateStudioTable } from './TemplateStudioTable';
 
 interface MagazineCardProps {
@@ -24,6 +26,8 @@ export function MagazineCard({
       {template === 'catalog' && <TemplateCatalogCover look={look} photoUri={photoUri} />}
       {template === 'editorial' && <TemplateEditorialSide look={look} photoUri={photoUri} />}
       {template === 'studio' && <TemplateStudioTable look={look} photoUri={photoUri} />}
+      {template === 'polaroid' && <TemplatePolaroidGrid look={look} photoUri={photoUri} />}
+      {template === 'minimal' && <TemplateMinimalCover look={look} photoUri={photoUri} />}
     </View>
   );
 }
@@ -36,7 +40,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    backgroundColor: '#D7CFC4',
+    backgroundColor: '#EFE9E0',
     alignSelf: 'center',
     shadowColor: '#18181A',
     shadowOpacity: 0.14,

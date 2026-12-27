@@ -280,8 +280,9 @@ export default function UploadScreen() {
             </View>
 
             <View style={styles.privacyPill}>
+              <Ionicons name="lock-closed-outline" size={14} color={colors.textSecondary} />
               <Text style={styles.privacyText}>
-                🔒 Tu foto original no se guarda · solo almacenamos tus prendas recortadas en tu clóset privado.
+                Tu foto original no se guarda · solo almacenamos tus prendas recortadas en tu clóset privado.
               </Text>
             </View>
 
@@ -292,8 +293,8 @@ export default function UploadScreen() {
               >
                 <Text style={styles.btnAnalyzeText}>
                   {mode === 'outfit'
-                    ? '✨ Sacar todas mis prendas'
-                    : '✨ Limpiar prenda'}
+                    ? 'Sacar todas mis prendas'
+                    : 'Limpiar prenda'}
                 </Text>
               </Pressable>
             )}
@@ -337,9 +338,9 @@ export default function UploadScreen() {
                     <Text style={styles.itemSub}>
                       {c.category} · {c.color} ·{' '}
                       {provider === 'gemini+cf_flux2_tryoff'
-                        ? '✨ Try-Off IA'
+                        ? 'Recorte limpio'
                         : c.cutout_data_url
-                          ? '✨ Luz de estudio'
+                          ? 'Estudio'
                           : `${Math.round(c.confidence * 100)}%`}
                     </Text>
                   </View>
@@ -509,6 +510,10 @@ const styles = StyleSheet.create({
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
   privacyPill: {
     marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
     backgroundColor: colors.bgSurface,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
@@ -517,11 +522,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   privacyText: {
+    flex: 1,
     fontFamily: fonts.uiMedium,
     fontSize: 11.5,
     lineHeight: 16,
     color: colors.textSecondary,
-    textAlign: 'center',
   },
   btnOutline: {
     flex: 1,

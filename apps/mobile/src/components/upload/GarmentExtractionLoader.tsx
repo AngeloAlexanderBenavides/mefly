@@ -12,10 +12,10 @@ import type { ExtractionProgressEvent } from '../../lib/api';
 import { colors, fonts, radii } from '../../theme/tokens';
 
 const TIPS = [
-  '🔒 Tu foto original nunca se guarda; solo conservamos tus prendas recortadas.',
-  '✨ Puedes renombrar, editar color o marcar prendas «En lavandería» en su ficha.',
-  '👗 Mientras más prendas reales subas, mejores combinaciones según el clima.',
-  '🛍 Cada recorte pesa apenas ~12 KB para cargar al instante en tu clóset.',
+  'Tu foto original nunca se guarda; solo conservamos tus prendas recortadas.',
+  'Puedes renombrar, editar color o marcar prendas en lavandería en su ficha.',
+  'Mientras más prendas reales subas, mejores combinaciones según el clima.',
+  'Cada recorte pesa apenas ~12 KB para cargar al instante en tu clóset.',
 ];
 
 interface PhotoScanOverlayProps {
@@ -53,20 +53,20 @@ export function PhotoScanOverlay({ progressEvent }: PhotoScanOverlayProps) {
   });
 
   const phaseLabel = useMemo(() => {
-    if (!progressEvent) return '✨ Escaneando prendas…';
+    if (!progressEvent) return 'Escaneando prendas…';
     if (progressEvent.phase === 'queued') {
-      return `⏳ En fila · turno #${progressEvent.queuePosition ?? 2}`;
+      return `En fila · turno #${progressEvent.queuePosition ?? 2}`;
     }
     if (progressEvent.phase === 'retrying') {
-      return `🔄 Reintentando en ${progressEvent.countdownSeconds ?? 3}s…`;
+      return `Reintentando en ${progressEvent.countdownSeconds ?? 3}s…`;
     }
     if (progressEvent.phase === 'uploading') {
-      return '📤 Subiendo al estudio IA…';
+      return 'Subiendo al estudio…';
     }
     if (progressEvent.phase === 'checking_queue') {
-      return '✨ Preparando turno…';
+      return 'Preparando turno…';
     }
-    return '✨ Escaneando prendas…';
+    return 'Escaneando prendas…';
   }, [progressEvent]);
 
   return (

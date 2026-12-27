@@ -16,6 +16,16 @@ import { MOOD_OPTIONS } from '../../src/lib/starterCloset';
 import { colors, fonts, radii } from '../../src/theme/tokens';
 import { SwipeLane } from '../../src/types/models';
 
+function resolveWeatherIonicon(
+  code?: number | null,
+  rain?: boolean
+): keyof typeof Ionicons.glyphMap {
+  if (rain || (code != null && code >= 51)) return 'rainy-outline';
+  if (code === 0) return 'sunny-outline';
+  if (code != null && code <= 2) return 'partly-sunny-outline';
+  return 'cloudy-outline';
+}
+
 export default function HomeScreen() {
   const router = useRouter();
   const [selectedZone, setSelectedZone] = useState<SwipeLane>('torso');
@@ -69,6 +79,7 @@ export default function HomeScreen() {
     });
   }, [weather, wearLogs, outfits]);
 
+  const showMoodStrip = garments.length >= 6;
   const firstName =
     (profile?.firstName || profile?.displayName || '').trim().split(/\s+/)[0] || '';
   const greetingLabel =
@@ -95,32 +106,25 @@ export default function HomeScreen() {
               style={styles.weatherPill}
               onPress={async () => {
                 await refreshWeather();
-                showMessage(`${weather.current.icon} ${weather.current.temp_c}°C · ${weather.whisper}`);
+                showMessage(`${weather.current.temp_c}°C · ${weather.whisper}`);
               }}
               accessibilityLabel="Clima actual, tocar para actualizar"
             >
+              <Ionicons
+                name={resolveWeatherIonicon(weather.current.weather_code, weather.flags.rain_risk)}
+                size={13}
+                color={colors.textSecondary}
+              />
               <Text style={styles.weatherPillText} numberOfLines={1}>
-                {weather.current.icon} {weather.current.temp_c}°C · {profile?.city.name ?? weather.city}
+                {`${weather.current.temp_c}°C · ${profile?.city.name ?? weather.city}`}
               </Text>
-            </Pressable>
-            <Pressable style={styles.datePill} onPress={() => router.push('/(tabs)/looks')}>
-              <Text style={styles.datePillText}>{todayDateLabel}</Text>
-              <Ionicons name="chevron-forward" size={12} color={colors.textPrimary} />
             </Pressable>
             <Pressable
               style={styles.iconBtn}
               onPress={() => setShowGuide(true)}
               accessibilityLabel="Cómo funciona me Fly"
             >
-              <Ionicons name="help-circle-outline" size={21} color={colors.textPrimary} />
-            </Pressable>
-            <Pressable
-              style={styles.iconBtn}
-              onPress={() => showMessage(`${weather.current.icon} ${weather.current.temp_c}°C: ${weather.whisper}`)}
-              accessibilityLabel="Notificaciones"
-            >
-              <Ionicons name="notifications-outline" size={20} color={colors.textPrimary} />
-              <View style={styles.dot} />
+              <Ionicons name="help-circle-outline" size={22} color={colors.textPrimary} />
             </Pressable>
           </View>
         </View>
@@ -144,21 +148,23 @@ export default function HomeScreen() {
           onPressLooks={() => router.push('/(tabs)/looks')}
         />
 
-        {/* Occasion / Mood Selector Strip */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.moodStrip}>
-          {MOOD_OPTIONS.map((m) => {
-            const active = mood === m;
-            return (
-              <Pressable
-                key={m}
-                style={[styles.moodPill, active && styles.moodPillActive]}
-                onPress={() => handleSelectMood(m)}
-              >
-                <Text style={[styles.moodText, active && styles.moodTextActive]}>{m}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        {/* Occasion / Mood Selector Strip (only when user has enough garments) */}
+        {showMoodStrip && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.moodStrip}>
+            {MOOD_OPTIONS.map((m) => {
+              const active = mood === m;
+              return (
+                <Pressable
+                  key={m}
+                  style={[styles.moodPill, active && styles.moodPillActive]}
+                  onPress={() => handleSelectMood(m)}
+                >
+                  <Text style={[styles.moodText, active && styles.moodTextActive]}>{m}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
 
         {/* Signature Modular Interactive Closet Stage */}
         <View style={styles.stageWrap}>
@@ -182,23 +188,18 @@ export default function HomeScreen() {
         {/* Primary Action Row */}
         <View style={styles.actionRow}>
           <Pressable style={[styles.btn, styles.btnSoft]} onPress={handleShuffleIdea}>
-            <Text style={styles.btnSoftText}>✨ Otra idea</Text>
+            <Ionicons name="shuffle-outline" size={14} color={colors.textPrimary} />
+            <Text style={styles.btnSoftText}>Otra idea</Text>
           </Pressable>
           <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => saveTodayOutfit()}>
-            <Text style={styles.btnPrimaryText}>Usar hoy ✓</Text>
+            <Ionicons name="checkmark" size={15} color={colors.textInverse} />
+            <Text style={styles.btnPrimaryText}>Usar hoy</Text>
           </Pressable>
           <Pressable style={[styles.btn, styles.btnAccent]} onPress={() => router.push('/share')}>
+            <Ionicons name="share-outline" size={14} color="#FFFFFF" />
             <Text style={styles.btnAccentText}>Share</Text>
           </Pressable>
         </View>
-
-        {realPhotoCount === 0 && (
-          <Pressable onPress={() => router.push('/upload')} style={styles.starterHintWrap}>
-            <Text style={styles.starterHintText}>
-              Ahora ves 3 prendas de ejemplo · toca <Text style={styles.starterHintBold}>+ abajo</Text> para subir tu ropa real
-            </Text>
-          </Pressable>
-        )}
 
         {/* Equipped Garments with Lock Toggle */}
         <View style={styles.sectionHead}>
@@ -228,14 +229,18 @@ export default function HomeScreen() {
                     }}
                     hitSlop={6}
                   >
-                    <Text style={{ fontSize: 10 }}>{isLocked ? '🔒' : '🔓'}</Text>
+                    <Ionicons
+                      name={isLocked ? 'lock-closed' : 'lock-open-outline'}
+                      size={11}
+                      color={isLocked ? '#FFFFFF' : colors.textSecondary}
+                    />
                   </Pressable>
                 )}
                 <View style={styles.eqThumb}>
                   <GarmentIllustration svgKey={g.svgKey} imageUrl={g.imageUrl} size={56} />
                 </View>
                 <Text style={styles.eqName} numberOfLines={1}>{g.name}</Text>
-                <Text style={styles.eqMeta}>{g.source === 'photo' ? 'Tu foto' : g.category}</Text>
+                <Text style={styles.eqMeta}>{g.color}</Text>
               </Pressable>
             );
           })}
@@ -290,26 +295,24 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bgCanvas },
   scroll: { paddingBottom: 104 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, gap: 6 },
-  logo: { width: 66, height: 30 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 },
+  logo: { width: 96, height: 40 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   weatherPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
     flexShrink: 1,
     backgroundColor: colors.bgSurface,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    maxWidth: 136,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    maxWidth: 158,
   },
-  weatherPillText: { fontFamily: fonts.uiSemiBold, fontSize: 11, color: colors.textSecondary },
-  datePill: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: colors.surfacePure, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: radii.pill, paddingHorizontal: 9, paddingVertical: 5 },
-  datePillText: { fontFamily: fonts.uiBold, fontSize: 11.5, color: colors.textPrimary },
-  iconBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  dot: { position: 'absolute', top: 6, right: 6, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accentPrimary, borderWidth: 1.5, borderColor: colors.bgCanvas },
+  weatherPillText: { fontFamily: fonts.uiSemiBold, fontSize: 11.5, color: colors.textSecondary },
+  iconBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 
   moodStrip: { paddingHorizontal: 16, paddingVertical: 8, gap: 7 },
   greetingRow: {
@@ -317,8 +320,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 6,
-    paddingBottom: 2,
+    paddingTop: 2,
+    paddingBottom: 10,
   },
   greetingText: {
     fontFamily: fonts.editorial,
@@ -417,7 +420,7 @@ const styles = StyleSheet.create({
   },
 
   actionRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, marginTop: 12 },
-  btn: { borderRadius: radii.pill, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
+  btn: { flexDirection: 'row', gap: 5, borderRadius: radii.pill, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
   btnSoft: { flex: 1, backgroundColor: colors.accentSoft },
   btnSoftText: { fontFamily: fonts.uiSemiBold, fontSize: 13, color: colors.textPrimary },
   btnPrimary: { flex: 1.25, backgroundColor: colors.textPrimary },

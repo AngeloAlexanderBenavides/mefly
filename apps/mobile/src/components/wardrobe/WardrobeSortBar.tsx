@@ -26,9 +26,9 @@ export function WardrobeSortBar({
   const subtitle =
     activeFilter === 'Poco uso'
       ? 'Prendas para darles más vida'
-      : activeFilter === 'Favoritos ♥'
+      : activeFilter === 'Favoritos'
         ? 'Tus imprescindibles guardados'
-        : 'Toca una prenda para armar look';
+        : 'Toca una prenda para abrir su ficha';
 
   return (
     <View style={styles.strip}>

@@ -183,9 +183,11 @@ export default function GarmentDetailScreen() {
             onPress={() => toggleFavoriteGarment(garment.id)}
             accessibilityLabel={isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
           >
-            <Text style={[styles.favGlyph, isFav && styles.favGlyphActive]}>
-              {isFav ? '♥' : '♡'}
-            </Text>
+            <Ionicons
+              name={isFav ? 'heart' : 'heart-outline'}
+              size={18}
+              color={isFav ? colors.error : colors.textSecondary}
+            />
           </Pressable>
           <Pressable
             style={styles.iconCircle}
@@ -205,14 +207,15 @@ export default function GarmentDetailScreen() {
         {/* Hero Garment Showcase */}
         <View style={styles.heroCard}>
           <View style={styles.heroBadges}>
-            <View style={styles.originPill}>
-              <Text style={styles.originText}>
-                {garment.source === 'photo' ? 'Tu foto IA' : 'Básico de ejemplo'}
-              </Text>
-            </View>
+            <View />
             <View style={[styles.statusPill, isLaundry && styles.statusPillLaundry]}>
+              <Ionicons
+                name={isLaundry ? 'water-outline' : 'checkmark-circle-outline'}
+                size={12}
+                color={isLaundry ? colors.accentPrimaryHover : colors.success}
+              />
               <Text style={[styles.statusText, isLaundry && styles.statusTextLaundry]}>
-                {isLaundry ? '🧺 En lavandería' : '✨ Limpia'}
+                {isLaundry ? 'En lavandería' : 'Limpia'}
               </Text>
             </View>
           </View>
@@ -311,13 +314,18 @@ export default function GarmentDetailScreen() {
                   ]}
                   onPress={() => setLaundryStatus('clean')}
                 >
+                  <Ionicons
+                    name="checkmark-circle-outline"
+                    size={15}
+                    color={laundryStatus === 'clean' ? colors.success : colors.textSecondary}
+                  />
                   <Text
                     style={[
                       styles.toggleText,
                       laundryStatus === 'clean' && styles.toggleTextActive,
                     ]}
                   >
-                    ✨ Limpia
+                    Limpia
                   </Text>
                 </Pressable>
                 <Pressable
@@ -327,13 +335,18 @@ export default function GarmentDetailScreen() {
                   ]}
                   onPress={() => setLaundryStatus('laundry')}
                 >
+                  <Ionicons
+                    name="water-outline"
+                    size={15}
+                    color={laundryStatus === 'laundry' ? colors.accentPrimaryHover : colors.textSecondary}
+                  />
                   <Text
                     style={[
                       styles.toggleText,
                       laundryStatus === 'laundry' && styles.toggleTextLaundryActive,
                     ]}
                   >
-                    🧺 En lavandería
+                    En lavandería
                   </Text>
                 </Pressable>
               </View>
@@ -401,7 +414,10 @@ export default function GarmentDetailScreen() {
               />
             </View>
 
-            <Text style={styles.usageStat}>{`📊 ${usesLabel} en tus looks`}</Text>
+            <View style={styles.usageRow}>
+              <Ionicons name="repeat-outline" size={14} color={colors.textSecondary} />
+              <Text style={styles.usageStat}>{`${usesLabel} en tus looks`}</Text>
+            </View>
 
             <Pressable
               style={[styles.saveBtn, saving && { opacity: 0.7 }]}
@@ -540,6 +556,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radii.pill,
@@ -704,12 +723,15 @@ const styles = StyleSheet.create({
   },
   togglePill: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 6,
     paddingVertical: 10,
     borderRadius: radii.pill,
     backgroundColor: colors.bgCanvas,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   togglePillCleanActive: {
     backgroundColor: colors.successSoft,
@@ -752,12 +774,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
   },
+  usageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 2,
+  },
   usageStat: {
     fontFamily: fonts.uiSemiBold,
     fontSize: 12,
     color: colors.textSecondary,
-    textAlign: 'center',
-    paddingTop: 2,
   },
   saveBtn: {
     backgroundColor: colors.accentPrimary,

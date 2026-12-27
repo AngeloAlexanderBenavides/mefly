@@ -3,7 +3,6 @@ import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react
 import { Ionicons } from '@expo/vector-icons';
 import { ClosetBottomRack } from './closet/ClosetBottomRack';
 import { ClosetShelf } from './closet/ClosetShelf';
-import { ClosetTopMeta } from './closet/ClosetTopMeta';
 import { ClosetTopRack } from './closet/ClosetTopRack';
 import { ClosetZoneTabs } from './closet/ClosetZoneTabs';
 import { colors, fonts, radii } from '../theme/tokens';
@@ -167,17 +166,8 @@ export function ClosetStage({
 
       {choosingToast && (
         <Animated.View pointerEvents="none" style={[styles.choosingPill, { opacity: toastOpacity }]}>
-          <Text style={styles.choosingText}>✨ Eligiendo tu look…</Text>
+          <Text style={styles.choosingText}>Eligiendo tu look…</Text>
         </Animated.View>
-      )}
-
-      {!compact && (
-        <ClosetTopMeta
-          weatherIcon={weatherIcon}
-          mood={mood}
-          activeZone={activeZone}
-          interactive={interactive}
-        />
       )}
 
       <View style={styles.stage} {...(interactive ? swipeResponder.panHandlers : {})}>

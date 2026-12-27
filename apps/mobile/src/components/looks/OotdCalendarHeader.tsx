@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, radii } from '../../theme/tokens';
 
 export interface WeekDayItem {
@@ -15,7 +16,8 @@ export interface WeekDayItem {
 
 interface OotdCalendarHeaderProps {
   tempC: number;
-  weatherIcon: string;
+  weatherCode?: number | null;
+  rainRisk?: boolean;
   weatherCondition: string;
   selectedDay: WeekDayItem;
   reminderEnabled: boolean;
@@ -23,12 +25,22 @@ interface OotdCalendarHeaderProps {
   weekDays: WeekDayItem[];
   selectedIso: string;
   onSelectDay: (iso: string) => void;
-  loggedCount: number;
+}
+
+function resolveWeatherIcon(
+  code?: number | null,
+  rain?: boolean
+): keyof typeof Ionicons.glyphMap {
+  if (rain || (code != null && code >= 51)) return 'rainy-outline';
+  if (code === 0) return 'sunny-outline';
+  if (code != null && code <= 2) return 'partly-sunny-outline';
+  return 'cloudy-outline';
 }
 
 export function OotdCalendarHeader({
   tempC,
-  weatherIcon,
+  weatherCode,
+  rainRisk,
   weatherCondition,
   selectedDay,
   reminderEnabled,
@@ -36,18 +48,19 @@ export function OotdCalendarHeader({
   weekDays,
   selectedIso,
   onSelectDay,
-  loggedCount,
 }: OotdCalendarHeaderProps) {
-  const streakLabel = `${loggedCount} ${loggedCount === 1 ? 'look usado' : 'looks usados'} esta semana`;
-
   return (
     <View>
       <View style={styles.topRow}>
         <View>
-          <Text style={styles.temp}>
-            {`${tempC}°C `}
-            <Text style={styles.weatherIcon}>{weatherIcon}</Text>
-          </Text>
+          <View style={styles.tempRow}>
+            <Text style={styles.temp}>{`${tempC}°C`}</Text>
+            <Ionicons
+              name={resolveWeatherIcon(weatherCode, rainRisk)}
+              size={22}
+              color={colors.accentPrimaryHover}
+            />
+          </View>
           <Text style={styles.dateSub}>
             {`${selectedDay.label} · ${selectedDay.isFuture ? 'Planeado' : weatherCondition}`}
           </Text>
@@ -59,24 +72,15 @@ export function OotdCalendarHeader({
           accessibilityRole="switch"
           accessibilityState={{ checked: reminderEnabled }}
         >
+          <Ionicons
+            name={reminderEnabled ? 'notifications-outline' : 'notifications-off-outline'}
+            size={13}
+            color={reminderEnabled ? colors.textPrimary : colors.textSecondary}
+          />
           <Text style={[styles.reminderText, reminderEnabled && styles.reminderTextOn]}>
-            {reminderEnabled ? '🔔 Recordatorio' : '🔕 Silenciado'}
+            {reminderEnabled ? 'Recordatorio' : 'Silenciado'}
           </Text>
         </Pressable>
-      </View>
-
-      <View style={styles.streakBanner}>
-        <Text style={styles.streakLeft}>{`✨ ${streakLabel}`}</Text>
-        <View style={styles.legend}>
-          <View style={styles.legendItem}>
-            <View style={styles.dotSolid} />
-            <Text style={styles.legendText}>Usado</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={styles.dotHollow} />
-            <Text style={styles.legendText}>Planeado</Text>
-          </View>
-        </View>
       </View>
 
       <View style={styles.weekStrip}>
@@ -115,19 +119,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingTop: 2,
-    paddingBottom: 12,
+    paddingTop: 4,
+    paddingBottom: 10,
     gap: 10,
+  },
+  tempRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
   },
   temp: {
     fontFamily: fonts.editorial,
     fontSize: 27,
     lineHeight: 30,
     color: colors.textPrimary,
-  },
-  weatherIcon: {
-    fontFamily: fonts.ui,
-    fontSize: 22,
   },
   dateSub: {
     fontFamily: fonts.ui,
@@ -136,6 +141,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   reminderPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingVertical: 6,
     paddingHorizontal: 11,
     borderRadius: radii.pill,
@@ -155,57 +163,11 @@ const styles = StyleSheet.create({
   reminderTextOn: {
     color: colors.textPrimary,
   },
-  streakBanner: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: colors.bgSurface,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  streakLeft: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 11.5,
-    color: colors.textPrimary,
-    flexShrink: 1,
-  },
-  legend: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  dotSolid: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.accentPrimary,
-  },
-  dotHollow: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    borderWidth: 1.5,
-    borderColor: colors.accentPrimary,
-  },
-  legendText: {
-    fontFamily: fonts.ui,
-    fontSize: 10,
-    color: colors.textSecondary,
-  },
   weekStrip: {
     flexDirection: 'row',
     paddingHorizontal: 10,
     paddingTop: 2,
-    paddingBottom: 14,
+    paddingBottom: 12,
   },
   dayBtn: {
     flex: 1,

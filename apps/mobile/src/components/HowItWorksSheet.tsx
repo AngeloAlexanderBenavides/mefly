@@ -128,7 +128,7 @@ export function GettingStartedCard({
             Combina en tu Clóset
           </Text>
           <Text style={styles.stepSub}>
-            Usa las flechas para cambiar prendas y 🔒 para fijar
+            Usa las flechas para cambiar y fija tus favoritas
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
@@ -171,7 +171,7 @@ const GUIDE_SECTIONS = [
     num: '2',
     icon: 'shirt-outline' as const,
     title: 'Clóset (Inicio)',
-    body: 'Aquí combinas tus prendas como en un perchero real. Toca las flechas para cambiar arriba, abajo o zapatos, usa 🔒 para fijar una prenda y «Otra idea» para mezclar según el clima.',
+    body: 'Aquí combinas tus prendas como en un perchero real. Toca las flechas para cambiar arriba, abajo o zapatos, fija tus favoritas y usa «Otra idea» según el clima.',
   },
   {
     num: '3',

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path } from 'react-native-svg';
 import { resolveGarmentLayer } from '../../lib/fashionAssets';
 import { colors, fonts, radii } from '../../theme/tokens';
@@ -166,20 +167,6 @@ export function ClosetTopRack({
       </View>
 
       <Animated.View style={[styles.railContent, { height: heightAnim }]}>
-        {/* Ghost neighbor left (tap to step -1) */}
-        {interactive && prevTop && (
-          <Pressable
-            style={[styles.ghost, styles.ghostLeft, isFocused && styles.ghostFocused]}
-            onPress={() => {
-              onSelectZone('torso');
-              onStepLane('torso', -1);
-            }}
-            accessibilityLabel={`Cambiar a ${prevTop.name}`}
-          >
-            <Image source={garmentSrc(prevTop)} style={styles.ghostImg} resizeMode="contain" />
-          </Pressable>
-        )}
-
         {/* Hanging main garment (+ optional outer layer side-by-side) */}
         <Animated.View
           style={[
@@ -218,7 +205,7 @@ export function ClosetTopRack({
                   onPress={() => onToggleLock('outer')}
                   hitSlop={8}
                 >
-                  <Text style={styles.lockText}>🔒</Text>
+                  <Ionicons name="lock-closed" size={11} color="#FFFFFF" />
                 </Pressable>
               )}
             </Pressable>
@@ -250,26 +237,12 @@ export function ClosetTopRack({
                   onPress={() => onToggleLock('torso')}
                   hitSlop={8}
                 >
-                  <Text style={styles.lockText}>🔒</Text>
+                  <Ionicons name="lock-closed" size={11} color="#FFFFFF" />
                 </Pressable>
               )}
             </Pressable>
           )}
         </Animated.View>
-
-        {/* Ghost neighbor right (tap to step +1) */}
-        {interactive && nextTop && (
-          <Pressable
-            style={[styles.ghost, styles.ghostRight, isFocused && styles.ghostFocused]}
-            onPress={() => {
-              onSelectZone('torso');
-              onStepLane('torso', 1);
-            }}
-            accessibilityLabel={`Cambiar a ${nextTop.name}`}
-          >
-            <Image source={garmentSrc(nextTop)} style={styles.ghostImg} resizeMode="contain" />
-          </Pressable>
-        )}
 
         {/* Clean floating item tag (tap to lock/unlock) */}
         {interactive && (
@@ -278,12 +251,12 @@ export function ClosetTopRack({
             onPress={() => onToggleLock(lockTarget)}
             accessibilityLabel={`Fijar o desbloquear ${labelName}`}
           >
+            {hangerLocked && (
+              <Ionicons name="lock-closed" size={10} color={colors.accentPrimaryHover} />
+            )}
             <Text style={styles.tagName} numberOfLines={1}>
-              {hangerLocked ? '🔒 ' : ''}{labelName}
+              {labelName}
             </Text>
-            {labelUses ? (
-              <Text style={styles.tagUses}>{labelGarment || showCoatLabel ? labelUses : ''}</Text>
-            ) : null}
           </Pressable>
         )}
       </Animated.View>

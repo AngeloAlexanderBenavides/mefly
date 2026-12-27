@@ -1,5 +1,6 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { resolveGarmentLayer } from '../../lib/fashionAssets';
 import { colors, fonts, radii } from '../../theme/tokens';
 import type { Garment } from '../../types/models';
@@ -28,8 +29,6 @@ export function WardrobeGarmentCard({
     ? { uri: garment.imageUrl }
     : resolveGarmentLayer(garment.svgKey);
   const isFav = Boolean(garment.isFavorite);
-  const isLowUse = garment.wearCount <= 2;
-  const usesLabel = `${garment.wearCount} ${garment.wearCount === 1 ? 'uso' : 'usos'}`;
 
   return (
     <Pressable
@@ -41,20 +40,16 @@ export function WardrobeGarmentCard({
       ]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${garment.name}, ${garment.color}, ${usesLabel}`}
+      accessibilityLabel={`${garment.name}, ${garment.color}`}
     >
       <View style={[styles.media, compact && styles.mediaCompact]}>
         <Image source={source} style={styles.image} resizeMode="contain" />
 
-        {!compact && garment.laundryStatus === 'laundry' ? (
+        {!compact && garment.laundryStatus === 'laundry' && (
           <View style={styles.laundryBadge} pointerEvents="none">
             <Text style={styles.laundryText}>Lavandería</Text>
           </View>
-        ) : !compact && isLowUse ? (
-          <View style={styles.lowUseBadge} pointerEvents="none">
-            <Text style={styles.lowUseText}>Poco uso</Text>
-          </View>
-        ) : null}
+        )}
 
         <Pressable
           style={[styles.favBtn, compact && styles.favBtnCompact, isFav && styles.favBtnActive]}
@@ -66,9 +61,11 @@ export function WardrobeGarmentCard({
           accessibilityRole="button"
           accessibilityLabel={isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
         >
-          <Text style={[styles.favIcon, compact && styles.favIconCompact, isFav && styles.favIconActive]}>
-            {isFav ? '♥' : '♡'}
-          </Text>
+          <Ionicons
+            name={isFav ? 'heart' : 'heart-outline'}
+            size={compact ? 12 : 14}
+            color={isFav ? colors.error : colors.textSecondary}
+          />
         </Pressable>
 
         {!compact && (
@@ -82,7 +79,7 @@ export function WardrobeGarmentCard({
             accessibilityRole="button"
             accessibilityLabel={`Probar ${garment.name} en el clóset`}
           >
-            <Text style={styles.tryText}>Probar ↗</Text>
+            <Text style={styles.tryText}>Probar</Text>
           </Pressable>
         )}
       </View>
@@ -92,7 +89,7 @@ export function WardrobeGarmentCard({
           {garment.name}
         </Text>
         <Text style={[styles.meta, compact && styles.metaCompact]} numberOfLines={1}>
-          {garment.color} · {usesLabel}
+          {garment.color}
         </Text>
       </View>
     </Pressable>

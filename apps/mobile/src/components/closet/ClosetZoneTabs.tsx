@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { SwipeLane } from '../../types/models';
 
@@ -44,9 +45,25 @@ export function ClosetZoneTabs({
               onSelectZone(t.key);
             }}
           >
-            <Text style={[styles.tabText, active && styles.tabTextActive, disabled && styles.tabTextDisabled]}>
-              {disabled ? 'Inferior 🔒' : `${locked ? '🔒 ' : ''}${t.label}`}
+            {locked && (
+              <Ionicons
+                name="lock-closed"
+                size={9.5}
+                color={active ? colors.surfacePure : colors.accentPrimaryHover}
+              />
+            )}
+            <Text
+              style={[
+                styles.tabText,
+                active && styles.tabTextActive,
+                disabled && styles.tabTextDisabled,
+              ]}
+            >
+              {t.label}
             </Text>
+            {disabled && (
+              <Ionicons name="lock-closed" size={9.5} color={colors.textSecondary} />
+            )}
           </Pressable>
         );
       })}
@@ -68,6 +85,9 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
   },
   tab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radii.pill,

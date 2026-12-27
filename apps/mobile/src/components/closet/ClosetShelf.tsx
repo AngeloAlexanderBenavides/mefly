@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { resolveGarmentLayer } from '../../lib/fashionAssets';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { Garment, SwipeLane } from '../../types/models';
@@ -81,7 +82,7 @@ export function ClosetShelf({
               onPress={() => onToggleLock('shoes')}
               hitSlop={8}
             >
-              <Text style={styles.lockText}>🔒</Text>
+              <Ionicons name="lock-closed" size={10} color="#FFFFFF" />
             </Pressable>
           )}
           {interactive && activeZone === 'shoes' && <View style={styles.activeDot} />}
@@ -111,7 +112,7 @@ export function ClosetShelf({
               onPress={() => onToggleLock('bag')}
               hitSlop={8}
             >
-              <Text style={styles.lockText}>🔒</Text>
+              <Ionicons name="lock-closed" size={10} color="#FFFFFF" />
             </Pressable>
           )}
           {interactive && activeZone === 'bag' && <View style={styles.activeDot} />}

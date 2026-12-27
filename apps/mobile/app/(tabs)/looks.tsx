@@ -153,7 +153,7 @@ export default function LooksScreen() {
       });
       if (!result.canceled && result.assets[0]?.uri) {
         setCustomPhotoUri(result.assets[0].uri);
-        showMessage('¡Foto cargada en tu portada de revista! ✨');
+        showMessage('Foto cargada en tu portada de revista');
       }
     } catch {
       showMessage('No se pudo abrir la galería en este dispositivo');
@@ -174,14 +174,12 @@ export default function LooksScreen() {
         <LooksSegmentedHeader activeTab={subTab} onChangeTab={setSubTab} />
 
         <View>
-          <Text style={styles.introHint}>
-            Registra qué usaste cada día y crea tarjetas con tus prendas reales (puedes sumar tu selfie si quieres).
-          </Text>
           {subTab === 'calendar' ? (
             <>
               <OotdCalendarHeader
                 tempC={weather.current.temp_c}
-                weatherIcon={weather.current.icon}
+                weatherCode={weather.current.weather_code}
+                rainRisk={weather.flags.rain_risk}
                 weatherCondition={weather.current.condition}
                 selectedDay={selectedDay}
                 reminderEnabled={Boolean(profile?.reminderEnabled)}
@@ -189,7 +187,6 @@ export default function LooksScreen() {
                 weekDays={weekDays}
                 selectedIso={selectedIso}
                 onSelectDay={setSelectedIso}
-                loggedCount={loggedCount}
               />
 
               {activeMagazineLook && (

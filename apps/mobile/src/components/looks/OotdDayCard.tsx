@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { MagazineCard } from '../magazine/MagazineCard';
 import { MagazineTemplatePicker } from '../magazine/MagazineTemplatePicker';
@@ -43,11 +44,11 @@ export function OotdDayCard({
 
   const logLabel = isFuture
     ? isPlanned
-      ? 'Planeado ✓'
-      : 'Planear día ✓'
+      ? 'Planeado'
+      : 'Planear día'
     : isLogged
-      ? 'Registrado ✓'
-      : 'Usé este look ✓';
+      ? 'Registrado'
+      : 'Usé este look';
 
   return (
     <View style={styles.card}>
@@ -60,7 +61,8 @@ export function OotdDayCard({
             <Text style={styles.sub}>{`${countLabel} · ${look.styleLabel}`}</Text>
             {isLogged && (
               <View style={styles.loggedBadge}>
-                <Text style={styles.loggedText}>✓ Usado</Text>
+                <Ionicons name="checkmark" size={11} color={colors.success} />
+                <Text style={styles.loggedText}>Usado</Text>
               </View>
             )}
           </View>
@@ -135,6 +137,11 @@ export function OotdDayCard({
           ]}
           onPress={onToggleLogged}
         >
+          <Ionicons
+            name="checkmark"
+            size={14}
+            color={isLogged || (isFuture && isPlanned) ? colors.success : colors.surfacePure}
+          />
           <Text
             style={[
               styles.btnLogText,
@@ -154,11 +161,16 @@ export function OotdDayCard({
           ]}
           onPress={onOpenShare}
         >
+          <Ionicons
+            name="share-outline"
+            size={14}
+            color={isLogged ? colors.surfacePure : colors.textPrimary}
+          />
           <Text
             style={[styles.btnShareText, isLogged && styles.btnShareTextHighlighted]}
             numberOfLines={1}
           >
-            ✨ Share
+            Share
           </Text>
         </Pressable>
       </View>
@@ -209,6 +221,9 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   loggedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
     paddingVertical: 2,
     paddingHorizontal: 7,
     borderRadius: radii.pill,
@@ -313,6 +328,8 @@ const styles = StyleSheet.create({
   },
   btnLog: {
     flex: 1.15,
+    flexDirection: 'row',
+    gap: 5,
     borderRadius: radii.pill,
     paddingVertical: 11,
     paddingHorizontal: 10,
@@ -336,6 +353,8 @@ const styles = StyleSheet.create({
   },
   btnShare: {
     flex: 0.9,
+    flexDirection: 'row',
+    gap: 5,
     borderRadius: radii.pill,
     paddingVertical: 11,
     paddingHorizontal: 10,

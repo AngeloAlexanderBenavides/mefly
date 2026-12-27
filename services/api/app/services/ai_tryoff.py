@@ -78,8 +78,52 @@ def _color_dist(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
 
 
-def remove_studio_white_to_webp_data_url(im: Image.Image, max_dim: int = 440) -> str:
-    """Remove border-connected pure-white studio backdrop and export compact RGBA WebP."""
+def _is_light_garment(item: dict[str, Any]) -> bool:
+    color_txt = str(item.get("color") or "").strip().lower()
+    light_words = (
+        "blanco", "blanca", "marfil", "crema", "hueso", "crudo",
+        "white", "ivory", "cream", "beige claro", "off-white",
+    )
+    if any(w in color_txt for w in light_words):
+        return True
+    hex_str = str(item.get("color_hex") or "").strip()
+    if HEX_RE.match(hex_str):
+        try:
+            r = int(hex_str[1:3], 16)
+            g = int(hex_str[3:5], 16)
+            b = int(hex_str[5:7], 16)
+            luminance = 0.299 * r + 0.587 * g + 0.114 * b
+            return luminance >= 205
+        except ValueError:
+            return False
+    return False
+
+
+def _sample_border_median_rgb(px: Any, w: int, h: int) -> tuple[int, int, int]:
+    samples: list[tuple[int, int, int]] = []
+    step_x = max(1, w // 12)
+    step_y = max(1, h // 12)
+    for x in range(0, w, step_x):
+        samples.append(px[x, 0][:3])
+        samples.append(px[x, h - 1][:3])
+    for y in range(0, h, step_y):
+        samples.append(px[0, y][:3])
+        samples.append(px[w - 1, y][:3])
+    if not samples:
+        return (255, 255, 255)
+    rs = sorted(p[0] for p in samples)
+    gs = sorted(p[1] for p in samples)
+    bs = sorted(p[2] for p in samples)
+    mid = len(samples) // 2
+    return (rs[mid], gs[mid], bs[mid])
+
+
+def remove_studio_backdrop_to_webp_data_url(
+    im: Image.Image,
+    max_dim: int = 440,
+    contrast_backdrop: bool = False,
+) -> str:
+    """Remove border-connected studio backdrop (#FFFFFF or #9FA6B2) and export compact RGBA WebP."""
     work = im.convert("RGB")
     if max(work.size) > max_dim:
         work.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
@@ -90,17 +134,21 @@ def remove_studio_white_to_webp_data_url(im: Image.Image, max_dim: int = 440) ->
         return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
     px = work.load()
-    white = (255, 255, 255)
-    tol = 24.0
+    bg_rgb = _sample_border_median_rgb(px, w, h)
+    bg_is_near_white = (not contrast_backdrop) and min(bg_rgb) > 225
+    tol = 26.0 if not bg_is_near_white else 22.0
     visited = bytearray(w * h)
     q: deque[tuple[int, int]] = deque()
 
-    def is_bg_pixel(rgb: tuple[int, int, int]) -> bool:
-        if _color_dist(rgb, white) < tol:
+    def is_bg_pixel(rgb: tuple[int, int, int], prev_rgb: tuple[int, int, int] | None = None) -> bool:
+        if _color_dist(rgb, bg_rgb) <= tol:
             return True
-        mn, mx = min(rgb), max(rgb)
-        # Light neutral studio background or very soft contact shadow
-        return mn > 230 and (mx - mn) < 14
+        if bg_is_near_white:
+            mn, mx = min(rgb), max(rgb)
+            if mn > 236 and (mx - mn) < 12:
+                if prev_rgb is None or _color_dist(rgb, prev_rgb) < 12.0:
+                    return True
+        return False
 
     def push(x: int, y: int) -> None:
         idx = y * w + x
@@ -119,10 +167,11 @@ def remove_studio_white_to_webp_data_url(im: Image.Image, max_dim: int = 440) ->
 
     while q:
         x, y = q.popleft()
+        curr_rgb = px[x, y]
         for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
             if 0 <= nx < w and 0 <= ny < h:
                 idx = ny * w + nx
-                if not visited[idx] and is_bg_pixel(px[nx, ny]):
+                if not visited[idx] and is_bg_pixel(px[nx, ny], curr_rgb):
                     visited[idx] = 1
                     q.append((nx, ny))
 
@@ -130,7 +179,7 @@ def remove_studio_white_to_webp_data_url(im: Image.Image, max_dim: int = 440) ->
     total = w * h
     rgba = work.convert("RGBA")
 
-    if 0.04 * total <= removed <= 0.90 * total:
+    if 0.04 * total <= removed <= 0.92 * total:
         alpha = Image.new("L", (w, h), 255)
         apx = alpha.load()
         for y in range(h):
@@ -162,6 +211,11 @@ def remove_studio_white_to_webp_data_url(im: Image.Image, max_dim: int = 440) ->
     buf = BytesIO()
     rgba.save(buf, format="WEBP", quality=86, method=4)
     return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def remove_studio_white_to_webp_data_url(im: Image.Image, max_dim: int = 440) -> str:
+    """Backward-compatible wrapper for white/studio backdrop stripping."""
+    return remove_studio_backdrop_to_webp_data_url(im, max_dim=max_dim, contrast_backdrop=False)
 
 
 def _normalize_box(raw_box: Any) -> list[int]:
@@ -344,9 +398,14 @@ def _build_tryoff_prompt(item: dict[str, Any]) -> str:
     else:
         framing = "clean front-facing e-commerce flat-lay product photograph centered with full silhouette visible"
 
+    if _is_light_garment(item):
+        bg_clause = "a completely flat uniform solid cool medium-grey #9FA6B2 studio background with zero shadows or gradient"
+    else:
+        bg_clause = "a completely pure solid #FFFFFF white background"
+
     return (
         f"Extract ONLY the {desc} from the reference photo. "
-        f"Render it as a {framing} on a completely pure solid #FFFFFF white background. "
+        f"Render it as a {framing} on {bg_clause}. "
         "No person, no body, no skin, no arms, no hands, no legs, no head, no mannequin, no hanger, "
         "no other garments, no text, no watermark. Soft even studio lighting, preserve exact fabric color, texture, cut, and details."
     )
@@ -391,6 +450,10 @@ async def extract_garment_flux2_tryoff(
         else:
             raw_out = resp.content
         im = Image.open(BytesIO(raw_out))
-        return remove_studio_white_to_webp_data_url(im, max_dim=440)
+        return remove_studio_backdrop_to_webp_data_url(
+            im,
+            max_dim=440,
+            contrast_backdrop=_is_light_garment(item),
+        )
     except Exception:
         return None

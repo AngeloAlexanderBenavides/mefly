@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { resolveGarmentLayer } from '../../lib/fashionAssets';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { Garment, SwipeLane } from '../../types/models';
@@ -133,19 +134,6 @@ export function ClosetBottomRack({
         </View>
 
         <View style={[styles.content, compact && styles.contentCompact]}>
-          {interactive && prevLegs && (
-            <Pressable
-              style={[styles.ghost, styles.ghostLeft, isFocused && styles.ghostFocused]}
-              onPress={() => {
-                onSelectZone('legs');
-                onStepLane('legs', -1);
-              }}
-              accessibilityLabel={`Cambiar a ${prevLegs.name}`}
-            >
-              <Image source={garmentSrc(prevLegs)} style={styles.ghostImg} resizeMode="contain" />
-            </Pressable>
-          )}
-
           {legs && (
             <Animated.View
               style={[
@@ -169,23 +157,10 @@ export function ClosetBottomRack({
                   onPress={() => onToggleLock('legs')}
                   hitSlop={8}
                 >
-                  <Text style={styles.lockText}>🔒</Text>
+                  <Ionicons name="lock-closed" size={11} color="#FFFFFF" />
                 </Pressable>
               )}
             </Animated.View>
-          )}
-
-          {interactive && nextLegs && (
-            <Pressable
-              style={[styles.ghost, styles.ghostRight, isFocused && styles.ghostFocused]}
-              onPress={() => {
-                onSelectZone('legs');
-                onStepLane('legs', 1);
-              }}
-              accessibilityLabel={`Cambiar a ${nextLegs.name}`}
-            >
-              <Image source={garmentSrc(nextLegs)} style={styles.ghostImg} resizeMode="contain" />
-            </Pressable>
           )}
 
           {interactive && isFocused && legs && (
@@ -194,11 +169,11 @@ export function ClosetBottomRack({
               onPress={() => onToggleLock('legs')}
               accessibilityLabel={`Fijar o desbloquear ${legs.name}`}
             >
+              {isLocked && (
+                <Ionicons name="lock-closed" size={10} color={colors.accentPrimaryHover} />
+              )}
               <Text style={styles.tagName} numberOfLines={1}>
-                {isLocked ? '🔒 ' : ''}{legs.name}
-              </Text>
-              <Text style={styles.tagUses}>
-                {legs.wearCount} uso{legs.wearCount === 1 ? '' : 's'}
+                {legs.name}
               </Text>
             </Pressable>
           )}

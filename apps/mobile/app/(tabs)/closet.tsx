@@ -52,7 +52,7 @@ export default function ClosetScreen() {
     const q = query.trim().toLowerCase();
     const list = garments.filter((g) => {
       let okCat = true;
-      if (activeFilter === 'Favoritos ♥') {
+      if (activeFilter === 'Favoritos') {
         okCat = Boolean(g.isFavorite);
       } else if (activeFilter === 'Poco uso') {
         okCat = g.wearCount <= 2;
@@ -126,17 +126,10 @@ export default function ClosetScreen() {
               style={styles.uploadBanner}
               onPress={() => router.push('/upload')}
             >
-              <View style={styles.uploadBannerIcon}>
-                <Ionicons name="sparkles-outline" size={18} color={colors.accentPrimaryHover} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.uploadBannerTitle}>Arma tu armario real</Text>
-                <Text style={styles.uploadBannerSub}>
-                  {realPhotoCount === 0
-                    ? 'Tienes 3 básicos de ejemplo · sube 1 foto y sacamos toda tu ropa.'
-                    : `Llevas ${realPhotoCount} ${realPhotoCount === 1 ? 'prenda real' : 'prendas reales'} · sube otra foto para más combinaciones.`}
-                </Text>
-              </View>
+              <Ionicons name="camera-outline" size={17} color={colors.accentPrimaryHover} />
+              <Text style={styles.uploadBannerTitle} numberOfLines={1}>
+                Sube 1 foto y añade tu ropa
+              </Text>
               <View style={styles.uploadBannerBtn}>
                 <Text style={styles.uploadBannerBtnText}>+ Subir</Text>
               </View>
@@ -153,7 +146,7 @@ export default function ClosetScreen() {
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>No encontramos prendas</Text>
               <Text style={styles.emptySub}>
-                {activeFilter === 'Favoritos ♥'
+                {activeFilter === 'Favoritos'
                   ? 'Toca el corazón en cualquier prenda para guardarla aquí.'
                   : activeFilter === 'Poco uso'
                     ? '¡Bien! Estás usando todo tu armario.'
@@ -199,9 +192,9 @@ const styles = StyleSheet.create({
     marginHorizontal: GRID_PADDING,
     marginTop: 6,
     marginBottom: 8,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    borderRadius: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
     borderColor: colors.accentPrimary,
@@ -209,25 +202,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  uploadBannerIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.surfacePure,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   uploadBannerTitle: {
-    fontFamily: fonts.uiBold,
+    flex: 1,
+    fontFamily: fonts.uiSemiBold,
     fontSize: 12.5,
     color: colors.textPrimary,
-  },
-  uploadBannerSub: {
-    fontFamily: fonts.ui,
-    fontSize: 11,
-    lineHeight: 15,
-    color: colors.textSecondary,
-    marginTop: 1,
   },
   uploadBannerBtn: {
     backgroundColor: colors.textPrimary,

@@ -20,7 +20,7 @@ export const WARDROBE_FILTERS = [
   'Vestidos',
   'Calzado',
   'Accesorios',
-  'Favoritos ♥',
+  'Favoritos',
   'Poco uso',
 ] as const;
 
