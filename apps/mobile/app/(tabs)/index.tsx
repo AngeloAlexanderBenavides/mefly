@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClosetStage } from '../../src/components/ClosetStage';
@@ -8,9 +8,10 @@ import { FlatlayCollage } from '../../src/components/FlatlayCollage';
 import { GarmentIllustration } from '../../src/components/GarmentIllustration';
 import {
   HomeSpotlightTour,
-  markHomeTourSeen,
-  readHomeTourSeen,
+  markHomeTourDone,
+  readHomeTourState,
   TourRect,
+  writeHomeTourState,
 } from '../../src/components/HomeSpotlightTour';
 import { useApp } from '../../src/context/AppContext';
 import { LOGO_CLEAN } from '../../src/lib/fashionAssets';
@@ -42,6 +43,7 @@ export default function HomeScreen() {
   const [choreographyKey, setChoreographyKey] = useState(0);
   const [tourVisible, setTourVisible] = useState(false);
   const [tourStep, setTourStep] = useState(0);
+  const [stepFeedback, setStepFeedback] = useState<string | null>(null);
   const [frameRect, setFrameRect] = useState<TourRect>({ x: 0, y: 0, width: winW, height: winH });
   const [targetRect, setTargetRect] = useState<TourRect | null>(null);
   const {
@@ -66,6 +68,10 @@ export default function HomeScreen() {
     () => garments.filter((g) => g.source === 'photo').length,
     [garments]
   );
+  const realPhotoCountRef = useRef(realPhotoCount);
+  realPhotoCountRef.current = realPhotoCount;
+  const onboardingCompletedRef = useRef(Boolean(profile?.onboardingCompleted));
+  onboardingCompletedRef.current = Boolean(profile?.onboardingCompleted);
 
   const measureFrame = useCallback((): Promise<TourRect> => {
     return new Promise((resolve) => {
@@ -136,22 +142,60 @@ export default function HomeScreen() {
     [measureStepTarget]
   );
 
-  // Auto-launch lightweight visual tour once for new users after onboarding
-  useEffect(() => {
-    if (!profile?.onboardingCompleted || realPhotoCount > 0) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    readHomeTourSeen().then((seen) => {
-      if (!active || seen) return;
-      timer = setTimeout(() => {
-        if (active) openTour(0);
-      }, 480);
-    });
-    return () => {
-      active = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [profile?.onboardingCompleted, realPhotoCount, openTour]);
+  // Resume tour cleanly whenever Home gains focus (e.g. after camera/upload or share)
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+
+      void readHomeTourState().then((state) => {
+        if (!active) return;
+
+        if (state.status === 'awaiting_upload') {
+          if (realPhotoCountRef.current > state.photoCountBefore) {
+            void writeHomeTourState({ status: 'active', step: 1 });
+            setStepFeedback('¡Prendas agregadas! Ahora pruébalas');
+            timer = setTimeout(() => {
+              if (active) openTour(1);
+            }, 260);
+          } else {
+            void writeHomeTourState({ status: 'active', step: 0 });
+            setStepFeedback(null);
+            timer = setTimeout(() => {
+              if (active) openTour(0);
+            }, 220);
+          }
+          return;
+        }
+
+        if (state.status === 'awaiting_share') {
+          setTourVisible(false);
+          setStepFeedback(null);
+          void markHomeTourDone();
+          showMessage('¡Tutorial completado! Ya dominas tu clóset.');
+          return;
+        }
+
+        if (
+          state.status === 'unstarted' &&
+          onboardingCompletedRef.current &&
+          realPhotoCountRef.current === 0
+        ) {
+          timer = setTimeout(() => {
+            if (!active) return;
+            void writeHomeTourState({ status: 'active', step: 0 });
+            setStepFeedback(null);
+            openTour(0);
+          }, 480);
+        }
+      });
+
+      return () => {
+        active = false;
+        if (timer) clearTimeout(timer);
+      };
+    }, [openTour, showMessage])
+  );
 
   // Re-measure active spotlight when viewport resizes
   useEffect(() => {
@@ -162,27 +206,40 @@ export default function HomeScreen() {
     return () => clearTimeout(t);
   }, [winW, winH, tourVisible, tourStep, measureStepTarget]);
 
+  const handleReplayTour = () => {
+    setStepFeedback(null);
+    void writeHomeTourState({ status: 'active', step: 0 });
+    openTour(0);
+  };
+
   const handleTourNext = () => {
+    setStepFeedback(null);
     if (tourStep < 2) {
       const next = tourStep + 1;
       setTourStep(next);
+      void writeHomeTourState({ status: 'active', step: next });
       setTimeout(() => {
         void measureStepTarget(next);
       }, 40);
     } else {
       setTourVisible(false);
-      void markHomeTourSeen();
+      void markHomeTourDone();
     }
   };
 
   const handleTourSkip = () => {
+    setStepFeedback(null);
     setTourVisible(false);
-    void markHomeTourSeen();
+    void markHomeTourDone();
   };
 
   const handleTourPressPlus = () => {
+    setStepFeedback(null);
+    void writeHomeTourState({
+      status: 'awaiting_upload',
+      photoCountBefore: realPhotoCountRef.current,
+    });
     setTourVisible(false);
-    void markHomeTourSeen();
     router.push('/upload');
   };
 
@@ -217,12 +274,50 @@ export default function HomeScreen() {
   const handleShuffleIdea = async () => {
     await shuffleRecommendation();
     setChoreographyKey((k) => k + 1);
+    if (tourVisible && tourStep === 2) {
+      setStepFeedback('¡Nuevo look listo! Prueba «Usar hoy» o «Share»');
+    }
+  };
+
+  const handleTourSelectZone = (zone: SwipeLane) => {
+    setSelectedZone(zone);
+    if (tourVisible && tourStep === 1) {
+      setStepFeedback('¡Así se hace! Sigue probando o avanza');
+    }
+  };
+
+  const handleTourStepLane = (lane: SwipeLane, dir: -1 | 1) => {
+    stepLane(lane, dir);
+    if (tourVisible && tourStep === 1) {
+      setStepFeedback('¡Así se hace! Sigue probando o avanza');
+    }
+  };
+
+  const handleSaveTodayPress = () => {
+    saveTodayOutfit();
+    if (tourVisible && tourStep === 2) {
+      setStepFeedback('¡Look guardado en tu calendario!');
+    }
+  };
+
+  const handleSharePress = () => {
+    if (tourVisible && tourStep === 2) {
+      setStepFeedback(null);
+      void writeHomeTourState({ status: 'awaiting_share' });
+      setTourVisible(false);
+    }
+    router.push('/share');
   };
 
   return (
     <View ref={frameRef} collapsable={false} style={styles.safe}>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          ref={scrollRef}
+          scrollEnabled={!tourVisible}
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
         {/* Minimal Editorial Top Header */}
         <View style={styles.header}>
           <Image source={LOGO_CLEAN} style={styles.logo} resizeMode="contain" />
@@ -246,7 +341,7 @@ export default function HomeScreen() {
             </Pressable>
             <Pressable
               style={styles.helpBtn}
-              onPress={() => openTour(0)}
+              onPress={handleReplayTour}
               accessibilityLabel="Ver tutorial de inicio"
             >
               <Text style={styles.helpBtnText}>?</Text>
@@ -294,8 +389,8 @@ export default function HomeScreen() {
             choreographyKey={choreographyKey}
             weatherCondition={weather.current.condition}
             weatherIcon={weather.current.icon}
-            onSelectZone={setSelectedZone}
-            onStepLane={stepLane}
+            onSelectZone={handleTourSelectZone}
+            onStepLane={handleTourStepLane}
             onToggleLock={toggleLock}
             onDisabledBottomPress={() => showMessage('Vestido activo (ocupa la parte inferior)')}
           />
@@ -307,11 +402,11 @@ export default function HomeScreen() {
             <Ionicons name="shuffle-outline" size={14} color={colors.textPrimary} />
             <Text style={styles.btnSoftText}>Otra idea</Text>
           </Pressable>
-          <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => saveTodayOutfit()}>
+          <Pressable style={[styles.btn, styles.btnPrimary]} onPress={handleSaveTodayPress}>
             <Ionicons name="checkmark" size={15} color={colors.textInverse} />
             <Text style={styles.btnPrimaryText}>Usar hoy</Text>
           </Pressable>
-          <Pressable style={[styles.btn, styles.btnAccent]} onPress={() => router.push('/share')}>
+          <Pressable style={[styles.btn, styles.btnAccent]} onPress={handleSharePress}>
             <Ionicons name="share-outline" size={14} color="#FFFFFF" />
             <Text style={styles.btnAccentText}>Share</Text>
           </Pressable>
@@ -401,6 +496,8 @@ export default function HomeScreen() {
           step={tourStep}
           frameRect={frameRect}
           targetRect={targetRect}
+          topInset={insets.top}
+          stepFeedback={stepFeedback}
           onNext={handleTourNext}
           onSkip={handleTourSkip}
           onPressPlusTarget={handleTourPressPlus}

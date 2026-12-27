@@ -15,34 +15,73 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, Mask, Rect } from 'react-native-svg';
 import { colors, fonts, radii } from '../theme/tokens';
 
-const HOME_TOUR_SEEN_KEY = 'me_fly_home_tour_seen_v1';
+const HOME_TOUR_LEGACY_KEY = 'me_fly_home_tour_seen_v1';
+const HOME_TOUR_STATE_KEY = 'me_fly_home_tour_state_v2';
 
-export async function readHomeTourSeen(): Promise<boolean> {
+export type HomeTourState =
+  | { status: 'unstarted' }
+  | { status: 'active'; step: number }
+  | { status: 'awaiting_upload'; photoCountBefore: number }
+  | { status: 'awaiting_share' }
+  | { status: 'done' };
+
+async function storageGet(key: string): Promise<string | null> {
   try {
-    const val =
-      Platform.OS === 'web'
-        ? typeof window !== 'undefined'
-          ? window.localStorage.getItem(HOME_TOUR_SEEN_KEY)
-          : null
-        : await AsyncStorage.getItem(HOME_TOUR_SEEN_KEY);
-    return val === '1';
+    if (Platform.OS === 'web') {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
+    }
+    return await AsyncStorage.getItem(key);
   } catch {
-    return false;
+    return null;
   }
 }
 
-export async function markHomeTourSeen(): Promise<void> {
+async function storageSet(key: string, value: string): Promise<void> {
   try {
     if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem(HOME_TOUR_SEEN_KEY, '1');
-      }
+      if (typeof window !== 'undefined') window.localStorage.setItem(key, value);
     } else {
-      await AsyncStorage.setItem(HOME_TOUR_SEEN_KEY, '1');
+      await AsyncStorage.setItem(key, value);
     }
   } catch {
     // Non-blocking
   }
+}
+
+export async function readHomeTourState(): Promise<HomeTourState> {
+  const raw = await storageGet(HOME_TOUR_STATE_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as HomeTourState;
+      if (parsed && typeof parsed.status === 'string') {
+        if (parsed.status === 'active' && typeof parsed.step === 'number') {
+          return { status: 'active', step: Math.max(0, Math.min(2, parsed.step)) };
+        }
+        if (parsed.status === 'awaiting_upload' && typeof parsed.photoCountBefore === 'number') {
+          return { status: 'awaiting_upload', photoCountBefore: parsed.photoCountBefore };
+        }
+        if (parsed.status === 'awaiting_share' || parsed.status === 'done' || parsed.status === 'unstarted') {
+          return parsed;
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  const legacy = await storageGet(HOME_TOUR_LEGACY_KEY);
+  if (legacy === '1') return { status: 'done' };
+  return { status: 'unstarted' };
+}
+
+export async function writeHomeTourState(state: HomeTourState): Promise<void> {
+  await storageSet(HOME_TOUR_STATE_KEY, JSON.stringify(state));
+}
+
+export async function markHomeTourDone(): Promise<void> {
+  await Promise.all([
+    storageSet(HOME_TOUR_STATE_KEY, JSON.stringify({ status: 'done' })),
+    storageSet(HOME_TOUR_LEGACY_KEY, '1'),
+  ]);
 }
 
 export interface TourRect {
@@ -57,6 +96,8 @@ export interface HomeSpotlightTourProps {
   step: number; // 0, 1, 2
   frameRect: TourRect;
   targetRect: TourRect | null;
+  topInset?: number;
+  stepFeedback?: string | null;
   onNext: () => void;
   onSkip: () => void;
   onPressPlusTarget: () => void;
@@ -69,7 +110,6 @@ interface TourStepMeta {
   padding: number;
   circular?: boolean;
   radius: number;
-  showSwipeCue: boolean;
 }
 
 const TOUR_STEPS: ReadonlyArray<TourStepMeta> = [
@@ -80,7 +120,6 @@ const TOUR_STEPS: ReadonlyArray<TourStepMeta> = [
     padding: 9,
     circular: true,
     radius: 36,
-    showSwipeCue: false,
   },
   {
     tag: 'PASO 2 DE 3',
@@ -89,7 +128,6 @@ const TOUR_STEPS: ReadonlyArray<TourStepMeta> = [
     padding: 4,
     circular: false,
     radius: 24,
-    showSwipeCue: true,
   },
   {
     tag: 'PASO 3 DE 3',
@@ -98,7 +136,6 @@ const TOUR_STEPS: ReadonlyArray<TourStepMeta> = [
     padding: 6,
     circular: false,
     radius: 28,
-    showSwipeCue: false,
   },
 ];
 
@@ -108,24 +145,26 @@ function StepDescription({ step }: { step: number }) {
       <Text style={styles.desc}>
         {'Toca '}
         <Text style={styles.descBold}>+</Text>
-        {' abajo para tomar una foto y sacar tus prendas en segundos.'}
+        {' abajo para tomar una foto. Al volver seguiremos con el paso 2.'}
       </Text>
     );
   }
   if (step === 1) {
     return (
       <Text style={styles.desc}>
-        Desliza a los lados o usa las flechas para probar combinaciones en tu clóset.
+        Desliza sobre tu ropa o toca las flechas para probar combinaciones.
       </Text>
     );
   }
   return (
     <Text style={styles.desc}>
-      {'Toca '}
+      {'Prueba '}
+      <Text style={styles.descBold}>Otra idea</Text>
+      {', guarda con '}
       <Text style={styles.descBold}>Usar hoy</Text>
-      {' para guardarlo en Looks o '}
+      {' o crea tu tarjeta con '}
       <Text style={styles.descBold}>Share</Text>
-      {' para crear tu tarjeta.'}
+      {'.'}
     </Text>
   );
 }
@@ -135,13 +174,14 @@ export function HomeSpotlightTour({
   step,
   frameRect,
   targetRect,
+  topInset = 0,
+  stepFeedback = null,
   onNext,
   onSkip,
   onPressPlusTarget,
 }: HomeSpotlightTourProps) {
   const { width: winW } = useWindowDimensions();
   const haloAnim = useRef(new Animated.Value(0)).current;
-  const swipeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!visible) return;
@@ -165,46 +205,15 @@ export function HomeSpotlightTour({
     return () => haloLoop.stop();
   }, [visible, haloAnim]);
 
-  useEffect(() => {
-    if (!visible || step !== 1) {
-      swipeAnim.setValue(0);
-      return;
-    }
-    const swipeLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(swipeAnim, {
-          toValue: 14,
-          duration: 550,
-          easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(swipeAnim, {
-          toValue: -14,
-          duration: 600,
-          easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(swipeAnim, {
-          toValue: 0,
-          duration: 550,
-          easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    swipeLoop.start();
-    return () => swipeLoop.stop();
-  }, [visible, step, swipeAnim]);
-
   if (!visible || frameRect.width <= 0 || frameRect.height <= 0) return null;
 
   const safeStep = Math.max(0, Math.min(TOUR_STEPS.length - 1, step));
   const meta = TOUR_STEPS[safeStep];
   const isDesktopFrame = Platform.OS === 'web' && winW >= 520;
 
-  // Frame-local spotlight cutout coordinates
-  let lx = frameRect.width / 2 - 32;
-  let ly = frameRect.height - 90;
+  // Frame-local spotlight cutout coordinates (clamped strictly inside frame)
+  let lx = Math.max(2, frameRect.width / 2 - 32);
+  let ly = Math.max(2, frameRect.height - 90);
   let lw = 64;
   let lh = 64;
   let r = meta.radius;
@@ -216,10 +225,10 @@ export function HomeSpotlightTour({
     const rawW = targetRect.width + pad * 2;
     const rawH = targetRect.height + pad * 2;
 
-    lx = Math.max(2, Math.min(frameRect.width - 20, rawX));
-    ly = Math.max(2, Math.min(frameRect.height - 20, rawY));
-    lw = Math.max(16, Math.min(frameRect.width - lx - 2, rawW));
-    lh = Math.max(16, Math.min(frameRect.height - ly - 2, rawH));
+    lx = Math.max(0, Math.min(frameRect.width - 16, rawX));
+    ly = Math.max(0, Math.min(frameRect.height - 16, rawY));
+    lw = Math.max(16, Math.min(frameRect.width - lx, rawW));
+    lh = Math.max(16, Math.min(frameRect.height - ly, rawH));
 
     if (meta.circular) {
       const side = Math.max(lw, lh);
@@ -227,8 +236,8 @@ export function HomeSpotlightTour({
       const cy = ly + lh / 2;
       lw = Math.min(side, frameRect.width - 4);
       lh = lw;
-      lx = Math.max(2, Math.min(frameRect.width - lw - 2, cx - lw / 2));
-      ly = Math.max(2, Math.min(frameRect.height - lh - 2, cy - lh / 2));
+      lx = Math.max(0, Math.min(frameRect.width - lw, cx - lw / 2));
+      ly = Math.max(0, Math.min(frameRect.height - lh, cy - lh / 2));
       r = lw / 2;
     } else {
       r = Math.min(meta.radius, lw / 2, lh / 2);
@@ -238,19 +247,23 @@ export function HomeSpotlightTour({
   const targetCenterX = lx + lw / 2;
   const caretLeft = Math.max(24, Math.min(frameRect.width - 60, targetCenterX - 18 - 6));
 
-  // Non-overlapping tooltip placement
-  const spaceBelow = frameRect.height - (ly + lh);
+  // Smart non-overlapping tooltip placement (respects FloatingCapsuleNav height ~86px)
+  const navReserve = 86;
+  const spaceBelow = frameRect.height - navReserve - (ly + lh);
   let cardVerticalStyle: { top?: number; bottom?: number };
   let caretDirection: 'up' | 'down';
 
-  if (safeStep === 0 || safeStep === 2) {
+  if (safeStep === 0) {
     cardVerticalStyle = { bottom: Math.max(18, frameRect.height - ly + 16) };
     caretDirection = 'down';
-  } else if (spaceBelow >= 178) {
-    cardVerticalStyle = { top: ly + lh + 14 };
+  } else if (safeStep === 2) {
+    cardVerticalStyle = { bottom: Math.max(96, frameRect.height - ly + 14) };
+    caretDirection = 'down';
+  } else if (spaceBelow >= 172) {
+    cardVerticalStyle = { top: ly + lh + 12 };
     caretDirection = 'up';
   } else {
-    cardVerticalStyle = { top: 18 };
+    cardVerticalStyle = { top: Math.max(12, topInset + 6) };
     caretDirection = 'down';
   }
 
@@ -264,80 +277,131 @@ export function HomeSpotlightTour({
     outputRange: [0.85, 0.22],
   });
 
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onSkip}
-    >
-      <View style={styles.modalRoot} pointerEvents="box-none">
-        <View
-          style={[
-            styles.frameClip,
-            {
-              left: frameRect.x,
-              top: frameRect.y,
-              width: frameRect.width,
-              height: frameRect.height,
-              borderRadius: isDesktopFrame ? 34 : 0,
-            },
-          ]}
-        >
-          {/* SVG backdrop with true transparent spotlight cutout */}
-          <Svg
-            width={frameRect.width}
-            height={frameRect.height}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          >
-            <Defs>
-              <Mask id="meFlyTourMask">
-                <Rect x={0} y={0} width={frameRect.width} height={frameRect.height} fill="#FFFFFF" />
-                <Rect x={lx} y={ly} width={lw} height={lh} rx={r} ry={r} fill="#000000" />
-              </Mask>
-            </Defs>
-            <Rect
-              x={0}
-              y={0}
-              width={frameRect.width}
-              height={frameRect.height}
-              fill="rgba(24, 24, 26, 0.48)"
-              mask="url(#meFlyTourMask)"
-            />
-            <Rect
-              x={lx}
-              y={ly}
-              width={lw}
-              height={lh}
-              rx={r}
-              ry={r}
-              fill="none"
-              stroke={colors.accentPrimary}
-              strokeWidth={2.5}
-            />
-          </Svg>
+  const tooltipNode = (
+    <View style={[styles.tourCard, cardVerticalStyle]}>
+      {caretDirection === 'up' && (
+        <View style={[styles.caret, styles.caretUp, { left: caretLeft }]} />
+      )}
 
-          {/* Subtle pulsing halo around spotlight */}
-          <Animated.View
-            pointerEvents="none"
+      <View style={styles.cardHead}>
+        <Text style={styles.tag}>{meta.tag}</Text>
+        <Pressable onPress={onSkip} hitSlop={8} accessibilityRole="button">
+          <Text style={styles.skip}>Omitir</Text>
+        </Pressable>
+      </View>
+
+      <Text style={styles.title}>{meta.title}</Text>
+      <StepDescription step={safeStep} />
+
+      {stepFeedback ? (
+        <View style={styles.feedbackPill}>
+          <Ionicons name="checkmark-circle" size={14} color={colors.accentPrimaryHover} />
+          <Text style={styles.feedbackText} numberOfLines={2}>
+            {stepFeedback}
+          </Text>
+        </View>
+      ) : null}
+
+      <View style={styles.footer}>
+        <View style={styles.dots}>
+          {TOUR_STEPS.map((item, idx) => (
+            <View
+              key={item.tag}
+              style={[styles.dot, idx === safeStep && styles.dotActive]}
+            />
+          ))}
+        </View>
+        <Pressable
+          style={({ pressed }) => [
+            styles.nextBtn,
+            pressed && { opacity: 0.88 },
+          ]}
+          onPress={onNext}
+          accessibilityRole="button"
+        >
+          <Text style={styles.nextBtnText}>{meta.cta}</Text>
+        </Pressable>
+      </View>
+
+      {caretDirection === 'down' && (
+        <View style={[styles.caret, styles.caretDown, { left: caretLeft }]} />
+      )}
+    </View>
+  );
+
+  // Step 0 highlights the '+' FAB inside FloatingCapsuleNav, so it renders inside a Modal
+  // with a true SVG mask cutout and a live tap target directly over '+'.
+  if (safeStep === 0) {
+    return (
+      <Modal
+        visible={visible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={onSkip}
+      >
+        <View style={styles.modalRoot} pointerEvents="box-none">
+          <View
             style={[
-              styles.halo,
+              styles.frameClip,
               {
-                left: lx - 5,
-                top: ly - 5,
-                width: lw + 10,
-                height: lh + 10,
-                borderRadius: r + 5,
-                opacity: haloOpacity,
-                transform: [{ scale: haloScale }],
+                left: frameRect.x,
+                top: frameRect.y,
+                width: frameRect.width,
+                height: frameRect.height,
+                borderRadius: isDesktopFrame ? 34 : 0,
               },
             ]}
-          />
+          >
+            <Svg
+              width={frameRect.width}
+              height={frameRect.height}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            >
+              <Defs>
+                <Mask id="meFlyTourMask">
+                  <Rect x={0} y={0} width={frameRect.width} height={frameRect.height} fill="#FFFFFF" />
+                  <Rect x={lx} y={ly} width={lw} height={lh} rx={r} ry={r} fill="#000000" />
+                </Mask>
+              </Defs>
+              <Rect
+                x={0}
+                y={0}
+                width={frameRect.width}
+                height={frameRect.height}
+                fill="rgba(24, 24, 26, 0.48)"
+                mask="url(#meFlyTourMask)"
+              />
+              <Rect
+                x={lx}
+                y={ly}
+                width={lw}
+                height={lh}
+                rx={r}
+                ry={r}
+                fill="none"
+                stroke={colors.accentPrimary}
+                strokeWidth={2.5}
+              />
+            </Svg>
 
-          {/* Interactive cutout on Step 1 lets user jump straight into camera */}
-          {safeStep === 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.halo,
+                {
+                  left: lx - 5,
+                  top: ly - 5,
+                  width: lw + 10,
+                  height: lh + 10,
+                  borderRadius: r + 5,
+                  opacity: haloOpacity,
+                  transform: [{ scale: haloScale }],
+                },
+              ]}
+            />
+
             <Pressable
               style={[
                 styles.cutoutTap,
@@ -353,74 +417,79 @@ export function HomeSpotlightTour({
               accessibilityRole="button"
               accessibilityLabel="Abrir cámara para subir tu ropa"
             />
-          )}
 
-          {/* Animated swipe cue on Step 2 */}
-          {meta.showSwipeCue && (
-            <View
-              pointerEvents="none"
-              style={[
-                styles.swipeCueWrap,
-                { top: ly + Math.min(130, lh * 0.34) },
-              ]}
-            >
-              <Animated.View
-                style={[
-                  styles.swipeCue,
-                  { transform: [{ translateX: swipeAnim }] },
-                ]}
-              >
-                <Ionicons name="chevron-back" size={14} color={colors.textPrimary} />
-                <Text style={styles.swipeCueText}>Desliza</Text>
-                <Ionicons name="chevron-forward" size={14} color={colors.textPrimary} />
-              </Animated.View>
-            </View>
-          )}
-
-          {/* Non-overlapping editorial tooltip card */}
-          <View style={[styles.tourCard, cardVerticalStyle]}>
-            {caretDirection === 'up' && (
-              <View style={[styles.caret, styles.caretUp, { left: caretLeft }]} />
-            )}
-
-            <View style={styles.cardHead}>
-              <Text style={styles.tag}>{meta.tag}</Text>
-              <Pressable onPress={onSkip} hitSlop={8} accessibilityRole="button">
-                <Text style={styles.skip}>Omitir</Text>
-              </Pressable>
-            </View>
-
-            <Text style={styles.title}>{meta.title}</Text>
-            <StepDescription step={safeStep} />
-
-            <View style={styles.footer}>
-              <View style={styles.dots}>
-                {TOUR_STEPS.map((item, idx) => (
-                  <View
-                    key={item.tag}
-                    style={[styles.dot, idx === safeStep && styles.dotActive]}
-                  />
-                ))}
-              </View>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.nextBtn,
-                  pressed && { opacity: 0.88 },
-                ]}
-                onPress={onNext}
-                accessibilityRole="button"
-              >
-                <Text style={styles.nextBtnText}>{meta.cta}</Text>
-              </Pressable>
-            </View>
-
-            {caretDirection === 'down' && (
-              <View style={[styles.caret, styles.caretDown, { left: caretLeft }]} />
-            )}
+            {tooltipNode}
           </View>
         </View>
-      </View>
-    </Modal>
+      </Modal>
+    );
+  }
+
+  // Steps 1 & 2 render in-tree (NO Modal) with 4 surrounding dark panels so the
+  // spotlight hole is 100% unobstructed and touch-through for swipes & button taps.
+  const bottomPanelTop = Math.min(frameRect.height, ly + lh);
+  const rightPanelLeft = Math.min(frameRect.width, lx + lw);
+
+  return (
+    <View style={styles.inlineOverlay} pointerEvents="box-none">
+      {/* 4 dark surround panels leaving the cutout completely open */}
+      <View
+        style={[
+          styles.dimPanel,
+          { top: 0, left: 0, right: 0, height: Math.max(0, ly) },
+        ]}
+      />
+      <View
+        style={[
+          styles.dimPanel,
+          { top: bottomPanelTop, left: 0, right: 0, bottom: 0 },
+        ]}
+      />
+      <View
+        style={[
+          styles.dimPanel,
+          { top: ly, left: 0, width: Math.max(0, lx), height: lh },
+        ]}
+      />
+      <View
+        style={[
+          styles.dimPanel,
+          { top: ly, left: rightPanelLeft, right: 0, height: lh },
+        ]}
+      />
+
+      {/* Non-blocking spotlight ring + pulsing halo */}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.cutoutRing,
+          {
+            left: lx,
+            top: ly,
+            width: lw,
+            height: lh,
+            borderRadius: r,
+          },
+        ]}
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.halo,
+          {
+            left: lx - 5,
+            top: ly - 5,
+            width: lw + 10,
+            height: lh + 10,
+            borderRadius: r + 5,
+            opacity: haloOpacity,
+            transform: [{ scale: haloScale }],
+          },
+        ]}
+      />
+
+      {tooltipNode}
+    </View>
   );
 }
 
@@ -432,6 +501,19 @@ const styles = StyleSheet.create({
     position: 'absolute',
     overflow: 'hidden',
   },
+  inlineOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 80,
+  },
+  dimPanel: {
+    position: 'absolute',
+    backgroundColor: 'rgba(24, 24, 26, 0.46)',
+  },
+  cutoutRing: {
+    position: 'absolute',
+    borderWidth: 2.5,
+    borderColor: colors.accentPrimary,
+  },
   halo: {
     position: 'absolute',
     borderWidth: 1.5,
@@ -440,34 +522,6 @@ const styles = StyleSheet.create({
   cutoutTap: {
     position: 'absolute',
     zIndex: 4,
-  },
-  swipeCueWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    zIndex: 5,
-  },
-  swipeCue: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(250, 248, 245, 0.95)',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    shadowColor: '#18181A',
-    shadowOpacity: 0.14,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
-  },
-  swipeCueText: {
-    fontFamily: fonts.uiBold,
-    fontSize: 11.5,
-    color: colors.textPrimary,
   },
   tourCard: {
     position: 'absolute',
@@ -479,7 +533,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderRadius: 22,
     paddingHorizontal: 18,
-    paddingVertical: 16,
+    paddingVertical: 15,
     shadowColor: '#18181A',
     shadowOpacity: 0.22,
     shadowRadius: 26,
@@ -508,7 +562,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   tag: {
     fontFamily: fonts.uiBold,
@@ -534,11 +588,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     color: colors.textSecondary,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   descBold: {
     fontFamily: fonts.uiBold,
     color: colors.textPrimary,
+  },
+  feedbackPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(201, 138, 126, 0.5)',
+    borderRadius: radii.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    marginBottom: 12,
+    alignSelf: 'flex-start',
+  },
+  feedbackText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 11.5,
+    color: colors.textPrimary,
+    flexShrink: 1,
   },
   footer: {
     flexDirection: 'row',
