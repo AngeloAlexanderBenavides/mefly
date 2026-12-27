@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LooksIdeasGrid } from '../../src/components/looks/LooksIdeasGrid';
 import {
@@ -13,6 +12,7 @@ import {
   WeekDayItem,
 } from '../../src/components/looks/OotdCalendarHeader';
 import { OotdDayCard } from '../../src/components/looks/OotdDayCard';
+import { QuickLookCameraModal } from '../../src/components/looks/QuickLookCameraModal';
 import { ShareMagazineModal } from '../../src/components/looks/ShareMagazineModal';
 import type {
   MagazineLookData,
@@ -46,6 +46,7 @@ export default function LooksScreen() {
   const [subTab, setSubTab] = useState<LooksSubTab>('calendar');
   const [template, setTemplate] = useState<MagazineTemplate>('catalog');
   const [customPhotoUri, setCustomPhotoUri] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [shareLook, setShareLook] = useState<MagazineLookData | null>(null);
 
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -140,24 +141,13 @@ export default function LooksScreen() {
     toggleDayLogged(selectedIso, activeOutfit.id);
   };
 
-  const handlePickPhoto = async () => {
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        showMessage('Necesitamos permiso para acceder a tus fotos');
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        quality: 0.85,
-      });
-      if (!result.canceled && result.assets[0]?.uri) {
-        setCustomPhotoUri(result.assets[0].uri);
-        showMessage('Foto cargada en tu portada de revista');
-      }
-    } catch {
-      showMessage('No se pudo abrir la galería en este dispositivo');
-    }
+  const handlePickPhoto = () => {
+    setCameraOpen(true);
+  };
+
+  const handlePhotoCaptured = (uri: string) => {
+    setCustomPhotoUri(uri);
+    showMessage('Foto cargada en tu portada de revista');
   };
 
   const handleShareSavedOutfit = (outfit: Outfit) => {
@@ -229,6 +219,13 @@ export default function LooksScreen() {
         onPickPhoto={handlePickPhoto}
         onResetPhoto={() => setCustomPhotoUri(null)}
         onClose={() => setShareLook(null)}
+        onNotify={showMessage}
+      />
+
+      <QuickLookCameraModal
+        visible={cameraOpen}
+        onCapture={handlePhotoCaptured}
+        onClose={() => setCameraOpen(false)}
         onNotify={showMessage}
       />
     </SafeAreaView>

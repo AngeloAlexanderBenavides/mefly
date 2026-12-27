@@ -2,10 +2,17 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { colors } from '../../theme/tokens';
 import type { MagazineLookData, MagazineTemplate } from './magazineTypes';
+import { TemplateAtelierArch } from './TemplateAtelierArch';
 import { TemplateCatalogCover } from './TemplateCatalogCover';
+import { TemplateColorPalette } from './TemplateColorPalette';
 import { TemplateEditorialSide } from './TemplateEditorialSide';
+import { TemplateFilmStrip } from './TemplateFilmStrip';
 import { TemplateMinimalCover } from './TemplateMinimalCover';
+import { TemplateNoirEdition } from './TemplateNoirEdition';
 import { TemplatePolaroidGrid } from './TemplatePolaroidGrid';
+import { TemplateRunwayPass } from './TemplateRunwayPass';
+import { TemplateScrapbook } from './TemplateScrapbook';
+import { TemplateSplitEditorial } from './TemplateSplitEditorial';
 import { TemplateStudioTable } from './TemplateStudioTable';
 
 interface MagazineCardProps {
@@ -28,6 +35,13 @@ export function MagazineCard({
       {template === 'studio' && <TemplateStudioTable look={look} photoUri={photoUri} />}
       {template === 'polaroid' && <TemplatePolaroidGrid look={look} photoUri={photoUri} />}
       {template === 'minimal' && <TemplateMinimalCover look={look} photoUri={photoUri} />}
+      {template === 'noir' && <TemplateNoirEdition look={look} photoUri={photoUri} />}
+      {template === 'split' && <TemplateSplitEditorial look={look} photoUri={photoUri} />}
+      {template === 'ticket' && <TemplateRunwayPass look={look} photoUri={photoUri} />}
+      {template === 'atelier' && <TemplateAtelierArch look={look} photoUri={photoUri} />}
+      {template === 'scrapbook' && <TemplateScrapbook look={look} photoUri={photoUri} />}
+      {template === 'palette' && <TemplateColorPalette look={look} photoUri={photoUri} />}
+      {template === 'strip' && <TemplateFilmStrip look={look} photoUri={photoUri} />}
     </View>
   );
 }

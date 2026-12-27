@@ -10,6 +10,13 @@ const TEMPLATE_OPTIONS: ReadonlyArray<{ key: MagazineTemplate; label: string }> 
   { key: 'studio', label: 'Estudio' },
   { key: 'polaroid', label: 'Polaroid' },
   { key: 'minimal', label: 'Vogue' },
+  { key: 'noir', label: 'Noir' },
+  { key: 'split', label: 'Dúo' },
+  { key: 'ticket', label: 'Pase' },
+  { key: 'atelier', label: 'Atelier' },
+  { key: 'scrapbook', label: 'Diario' },
+  { key: 'palette', label: 'Paleta' },
+  { key: 'strip', label: 'Film' },
 ];
 
 function MiniLayoutGlyph({ template }: { template: MagazineTemplate }) {
@@ -62,14 +69,92 @@ function MiniLayoutGlyph({ template }: { template: MagazineTemplate }) {
       </View>
     );
   }
-  return (
-    <View style={[mini.canvas, { padding: 0, overflow: 'hidden' }]}>
-      <View style={mini.darkHead} />
-      <View style={mini.vogueMid}>
-        <View style={mini.box} />
-        <View style={mini.box} />
+  if (template === 'minimal') {
+    return (
+      <View style={[mini.canvas, { padding: 0, overflow: 'hidden' }]}>
+        <View style={mini.darkHead} />
+        <View style={mini.vogueMid}>
+          <View style={mini.box} />
+          <View style={mini.box} />
+        </View>
+        <View style={mini.vogueFoot} />
       </View>
-      <View style={mini.vogueFoot} />
+    );
+  }
+  if (template === 'noir') {
+    return (
+      <View style={[mini.canvas, { backgroundColor: '#18181A', padding: 4 }]}>
+        <View style={mini.noirLine} />
+        <View style={mini.grid2}>
+          <View style={mini.noirBox} />
+          <View style={mini.noirBox} />
+          <View style={mini.noirBox} />
+          <View style={mini.noirBox} />
+        </View>
+        <View style={mini.noirFoot} />
+      </View>
+    );
+  }
+  if (template === 'split') {
+    return (
+      <View style={[mini.canvas, { flexDirection: 'row', padding: 0, gap: 0, overflow: 'hidden' }]}>
+        <View style={mini.splitLeft} />
+        <View style={mini.splitRight}>
+          <View style={mini.splitPiece} />
+          <View style={mini.splitPiece} />
+          <View style={mini.splitPiece} />
+        </View>
+      </View>
+    );
+  }
+  if (template === 'ticket') {
+    return (
+      <View style={[mini.canvas, { backgroundColor: '#EAE3D8', padding: 3 }]}>
+        <View style={mini.ticketCard}>
+          <View style={mini.ticketTop} />
+          <View style={mini.ticketDash} />
+          <View style={mini.ticketBar} />
+        </View>
+      </View>
+    );
+  }
+  if (template === 'atelier') {
+    return (
+      <View style={[mini.canvas, { backgroundColor: '#EDE6DA', alignItems: 'center', justifyContent: 'space-between', padding: 4 }]}>
+        <View style={mini.archShape} />
+        <View style={mini.archDots}>
+          <View style={mini.archDot} />
+          <View style={[mini.archDot, { backgroundColor: '#C98A7E' }]} />
+          <View style={[mini.archDot, { backgroundColor: '#18181A' }]} />
+        </View>
+      </View>
+    );
+  }
+  if (template === 'scrapbook') {
+    return (
+      <View style={[mini.canvas, { backgroundColor: '#F2EDE6', justifyContent: 'center', alignItems: 'center' }]}>
+        <View style={mini.scrapA} />
+        <View style={mini.scrapB} />
+      </View>
+    );
+  }
+  if (template === 'palette') {
+    return (
+      <View style={[mini.canvas, { padding: 0, gap: 0, overflow: 'hidden' }]}>
+        <View style={mini.paletteTop} />
+        <View style={mini.paletteStrip}>
+          <View style={[mini.palSwatch, { backgroundColor: '#18181A' }]} />
+          <View style={[mini.palSwatch, { backgroundColor: '#C98A7E' }]} />
+          <View style={[mini.palSwatch, { backgroundColor: '#D8CCBC' }]} />
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={[mini.canvas, { backgroundColor: '#1C1B1A', padding: 4, justifyContent: 'space-between' }]}>
+      <View style={mini.filmFrame} />
+      <View style={mini.filmFrame} />
+      <View style={mini.filmFrame} />
     </View>
   );
 }
@@ -130,7 +215,7 @@ export function MagazineTemplatePicker({
         <Text style={styles.tileLabel}>Mi foto</Text>
       </View>
 
-      {/* 5 Editorial Mini-Thumbnail Previews */}
+      {/* 12 Editorial Mini-Thumbnail Previews */}
       {TEMPLATE_OPTIONS.map((opt) => {
         const active = template === opt.key;
         return (
@@ -350,5 +435,130 @@ const mini = StyleSheet.create({
     backgroundColor: '#FAF8F5',
     borderTopWidth: 1,
     borderTopColor: '#18181A',
+  },
+  noirLine: {
+    width: '55%',
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#C98A7E',
+  },
+  noirBox: {
+    width: '45%',
+    height: '44%',
+    borderRadius: 2,
+    backgroundColor: '#2E2E33',
+  },
+  noirFoot: {
+    width: '80%',
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#FAF8F5',
+    opacity: 0.7,
+  },
+  splitLeft: {
+    width: '42%',
+    backgroundColor: '#B87B6F',
+  },
+  splitRight: {
+    flex: 1,
+    backgroundColor: '#FAF8F5',
+    padding: 3,
+    justifyContent: 'space-evenly',
+    alignItems: 'center',
+  },
+  splitPiece: {
+    width: '78%',
+    height: 9,
+    borderRadius: 2,
+    backgroundColor: '#D8CCBC',
+  },
+  ticketCard: {
+    flex: 1,
+    borderRadius: 3,
+    backgroundColor: '#FAF8F5',
+    padding: 3,
+    justifyContent: 'space-between',
+  },
+  ticketTop: {
+    flex: 1,
+    borderRadius: 2,
+    backgroundColor: '#E2D9CC',
+  },
+  ticketDash: {
+    height: 1,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#C98A7E',
+    marginVertical: 3,
+  },
+  ticketBar: {
+    height: 5,
+    borderRadius: 1,
+    backgroundColor: '#18181A',
+    opacity: 0.75,
+  },
+  archShape: {
+    width: '74%',
+    flex: 1,
+    backgroundColor: '#FAF8F5',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+    borderWidth: 1,
+    borderColor: '#D8CCBC',
+    marginBottom: 3,
+  },
+  archDots: {
+    flexDirection: 'row',
+    gap: 3,
+  },
+  archDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#D8CCBC',
+  },
+  scrapA: {
+    width: 22,
+    height: 22,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D8CCBC',
+    transform: [{ rotate: '-8deg' }],
+    marginBottom: -6,
+    marginRight: 8,
+  },
+  scrapB: {
+    width: 22,
+    height: 22,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#C98A7E',
+    transform: [{ rotate: '7deg' }],
+    marginLeft: 8,
+  },
+  paletteTop: {
+    flex: 1.5,
+    backgroundColor: '#FAF8F5',
+  },
+  paletteStrip: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 2,
+    padding: 3,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#D8CCBC',
+  },
+  palSwatch: {
+    flex: 1,
+    borderRadius: 2,
+  },
+  filmFrame: {
+    flex: 1,
+    backgroundColor: '#FAF8F5',
+    borderRadius: 1,
+    marginHorizontal: 4,
   },
 });

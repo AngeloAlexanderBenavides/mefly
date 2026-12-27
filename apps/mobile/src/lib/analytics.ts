@@ -75,9 +75,10 @@ export async function trackEvent(
     const trimmed = list.slice(-MAX_LOCAL_EVENTS);
     await writeItem(LOCAL_EVENTS_KEY, JSON.stringify(trimmed));
 
-    // Fire-and-forget to FastAPI backend when configured
+    // Fire-and-forget to ad-blocker-safe FastAPI endpoint when configured.
+    // The backend already forwards events to Supabase with service_role privileges.
     if (API_BASE_URL) {
-      fetch(`${API_BASE_URL}/api/analytics/event`, {
+      fetch(`${API_BASE_URL}/api/activity/step`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -88,9 +89,10 @@ export async function trackEvent(
           props: payload.props,
         }),
       }).catch(() => {});
+      return;
     }
 
-    // Best-effort insert to Supabase (ignored if migration 0002 not yet applied)
+    // Fallback direct insert only when no backend API URL is configured
     if (isSupabaseConfigured && supabase) {
       void supabase
         .from('analytics_events')
@@ -127,22 +129,14 @@ export async function syncOnboardingProfile(
       referral_source: answers.referralSource ?? null,
     };
 
+    // Send onboarding profile via backend (which upserts with service_role privileges).
+    // Avoids direct browser upsert 403 because onboarding_responses has no public SELECT policy.
     if (API_BASE_URL) {
-      fetch(`${API_BASE_URL}/api/analytics/profile`, {
+      fetch(`${API_BASE_URL}/api/activity/profile`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(record),
       }).catch(() => {});
-    }
-
-    if (isSupabaseConfigured && supabase) {
-      void supabase
-        .from('onboarding_responses')
-        .upsert(
-          { ...record, updated_at: new Date().toISOString() },
-          { onConflict: 'anon_id' }
-        )
-        .then(() => {}, () => {});
     }
   } catch {
     // Non-blocking

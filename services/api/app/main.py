@@ -24,6 +24,7 @@ app.include_router(recommendations.router, prefix="/api")
 app.include_router(photos.router, prefix="/api")
 app.include_router(avatar.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
+app.include_router(analytics.activity_router, prefix="/api")
 
 
 @app.get("/health")

@@ -22,10 +22,15 @@ interface CameraViewfinderProps {
   facingMode: 'environment' | 'user';
   isLive: boolean;
   capturedUri?: string | null;
+  guideLabel?: string;
+  hideSilhouette?: boolean;
 }
 
 export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfinderProps>(
-  function CameraViewfinder({ mode, facingMode, isLive, capturedUri }, ref) {
+  function CameraViewfinder(
+    { mode, facingMode, isLive, capturedUri, guideLabel, hideSilhouette = false },
+    ref
+  ) {
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
 
@@ -189,38 +194,39 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
               <View style={[styles.corner, styles.bl]} />
               <View style={[styles.corner, styles.br]} />
 
-              {isOutfit ? (
-                <Svg width={120} height={250} viewBox="0 0 120 250" fill="none" style={styles.ghostGuide}>
-                  <Circle
-                    cx={60}
-                    cy={24}
-                    r={14}
-                    stroke="#FAF8F5"
-                    strokeWidth={1.2}
-                    strokeDasharray="3 3"
-                  />
-                  <Path
-                    d="M32 54 C32 45 88 45 88 54 L94 130 L76 130 L74 235 L46 235 L44 130 L26 130 Z"
-                    stroke="#FAF8F5"
-                    strokeWidth={1.2}
-                    strokeDasharray="4 4"
-                  />
-                </Svg>
-              ) : (
-                <Svg width={132} height={152} viewBox="0 0 130 150" fill="none" style={styles.ghostGuide}>
-                  <Path
-                    d="M35 28 L52 20 C58 26 72 26 78 20 L95 28 L112 58 L94 68 L86 52 L86 130 L44 130 L44 52 L36 68 L18 58 Z"
-                    stroke="#FAF8F5"
-                    strokeWidth={1.3}
-                    strokeDasharray="4 4"
-                  />
-                </Svg>
-              )}
+              {!hideSilhouette &&
+                (isOutfit ? (
+                  <Svg width={120} height={250} viewBox="0 0 120 250" fill="none" style={styles.ghostGuide}>
+                    <Circle
+                      cx={60}
+                      cy={24}
+                      r={14}
+                      stroke="#FAF8F5"
+                      strokeWidth={1.2}
+                      strokeDasharray="3 3"
+                    />
+                    <Path
+                      d="M32 54 C32 45 88 45 88 54 L94 130 L76 130 L74 235 L46 235 L44 130 L26 130 Z"
+                      stroke="#FAF8F5"
+                      strokeWidth={1.2}
+                      strokeDasharray="4 4"
+                    />
+                  </Svg>
+                ) : (
+                  <Svg width={132} height={152} viewBox="0 0 130 150" fill="none" style={styles.ghostGuide}>
+                    <Path
+                      d="M35 28 L52 20 C58 26 72 26 78 20 L95 28 L112 58 L94 68 L86 52 L86 130 L44 130 L44 52 L36 68 L18 58 Z"
+                      stroke="#FAF8F5"
+                      strokeWidth={1.3}
+                      strokeDasharray="4 4"
+                    />
+                  </Svg>
+                ))}
             </View>
 
             <View style={styles.hintPill}>
               <Text style={styles.hintText}>
-                {isOutfit ? 'Encuadra tu look completo' : 'Centra una sola prenda'}
+                {guideLabel ?? (isOutfit ? 'Encuadra tu look completo' : 'Centra una sola prenda')}
               </Text>
             </View>
           </View>

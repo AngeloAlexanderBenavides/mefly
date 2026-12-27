@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { QuickLookCameraModal } from '../src/components/looks/QuickLookCameraModal';
 import { MagazineCard } from '../src/components/magazine/MagazineCard';
 import { MagazineTemplatePicker } from '../src/components/magazine/MagazineTemplatePicker';
 import type {
@@ -29,6 +30,7 @@ export default function ShareCardScreen() {
 
   const [template, setTemplate] = useState<MagazineTemplate>('catalog');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [label, setLabel] = useState<{ look: string; style: string }>({
     look: mood,
     style: 'Diario',
@@ -69,28 +71,29 @@ export default function ShareCardScreen() {
     [label.look, equippedList, todayLabel, weather.current.temp_c, cityLabel]
   );
 
-  const pickPhoto = async (useCamera: boolean) => {
+  const pickFromGallery = async () => {
     try {
-      const perm = useCamera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
         showMessage('Necesitamos permiso para acceder a tus fotos');
         return;
       }
-
-      const result = useCamera
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85 })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
-
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+      });
       if (!result.canceled && result.assets[0]?.uri) {
         setPhotoUri(result.assets[0].uri);
-        showMessage('¡Foto cargada en tu portada de revista! ✨');
+        showMessage('Foto cargada en tu portada de revista');
       }
     } catch {
-      showMessage('No se pudo abrir la galería/cámara en este dispositivo');
+      showMessage('No se pudo abrir la galería en este dispositivo');
     }
+  };
+
+  const handlePhotoCaptured = (uri: string) => {
+    setPhotoUri(uri);
+    showMessage('Foto cargada en tu portada de revista');
   };
 
   const handleShare = async () => {
@@ -121,7 +124,7 @@ export default function ShareCardScreen() {
             template={template}
             onSelectTemplate={setTemplate}
             hasCustomPhoto={Boolean(photoUri)}
-            onPickPhoto={() => pickPhoto(false)}
+            onPickPhoto={() => setCameraOpen(true)}
             onResetPhoto={() => setPhotoUri(null)}
           />
         </View>
@@ -134,11 +137,11 @@ export default function ShareCardScreen() {
         />
 
         <View style={styles.photoActions}>
-          <Pressable style={styles.toolBtn} onPress={() => pickPhoto(false)}>
+          <Pressable style={styles.toolBtn} onPress={() => void pickFromGallery()}>
             <Ionicons name="images-outline" size={15} color={colors.textPrimary} />
             <Text style={styles.toolBtnText}>Galería</Text>
           </Pressable>
-          <Pressable style={styles.toolBtn} onPress={() => pickPhoto(true)}>
+          <Pressable style={styles.toolBtn} onPress={() => setCameraOpen(true)}>
             <Ionicons name="camera-outline" size={15} color={colors.textPrimary} />
             <Text style={styles.toolBtnText}>Cámara</Text>
           </Pressable>
@@ -164,6 +167,13 @@ export default function ShareCardScreen() {
           <Text style={styles.shareBtnText}>Compartir en Instagram / WhatsApp</Text>
         </Pressable>
       </ScrollView>
+
+      <QuickLookCameraModal
+        visible={cameraOpen}
+        onCapture={handlePhotoCaptured}
+        onClose={() => setCameraOpen(false)}
+        onNotify={showMessage}
+      />
     </SafeAreaView>
   );
 }

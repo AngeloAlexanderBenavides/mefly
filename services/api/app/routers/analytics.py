@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from app.config import settings
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
+activity_router = APIRouter(prefix="/activity", tags=["activity"])
 
 
 def _resolve_analytics_dir() -> Path:
@@ -212,3 +213,15 @@ async def analytics_summary() -> dict[str, Any]:
         "by_context_tag": dict(by_context_tag.most_common()),
         "supabase_forwarding": bool(settings.supabase_url and settings.supabase_service_role_key),
     }
+
+
+@activity_router.post("/step")
+async def record_activity_step(event: AnalyticsEventIn) -> dict[str, Any]:
+    """Ad-blocker-safe alias for recording app funnel events."""
+    return await record_event(event)
+
+
+@activity_router.post("/profile")
+async def upsert_activity_profile(profile: OnboardingProfileIn) -> dict[str, Any]:
+    """Ad-blocker-safe alias for saving onboarding preferences."""
+    return await upsert_onboarding_profile(profile)
