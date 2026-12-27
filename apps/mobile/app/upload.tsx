@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -19,10 +18,7 @@ import {
   CameraViewfinderHandle,
 } from '../src/components/upload/CameraViewfinder';
 import { ExtractedGarmentsView } from '../src/components/upload/ExtractedGarmentsView';
-import {
-  GarmentExtractionLoader,
-  PhotoScanOverlay,
-} from '../src/components/upload/GarmentExtractionLoader';
+import { GarmentExtractionLoader } from '../src/components/upload/GarmentExtractionLoader';
 import { useApp } from '../src/context/AppContext';
 import {
   analyzeOutfitPhoto,
@@ -324,31 +320,28 @@ export default function UploadScreen() {
           styles.processingRoot,
           {
             paddingTop: Math.max(16, insets.top + 10),
-            paddingBottom: Math.max(24, insets.bottom + 14),
+            paddingBottom: Math.max(20, insets.bottom + 12),
           },
         ]}
       >
         <View style={styles.procHeader}>
-          <Text style={styles.procTitle}>Analizando tu look</Text>
+          <Text style={styles.procTitle}>
+            {mode === 'single' ? 'Analizando tu prenda' : 'Analizando tu look'}
+          </Text>
           <Pressable
             style={styles.procClose}
             onPress={() => void handleCancelProcessing()}
-            accessibilityLabel="Cancelar"
+            accessibilityLabel="Cancelar análisis"
           >
-            <Ionicons name="close" size={18} color={colors.textPrimary} />
+            <Ionicons name="close" size={16} color={colors.textPrimary} />
           </Pressable>
         </View>
 
         <ScrollView contentContainerStyle={styles.procScroll} showsVerticalScrollIndicator={false}>
-          {photoUri ? (
-            <View style={styles.procPreview}>
-              <Image source={{ uri: photoUri }} style={styles.procPreviewImg} resizeMode="contain" />
-              <PhotoScanOverlay progressEvent={progressEvent} />
-            </View>
-          ) : null}
-
           <GarmentExtractionLoader
+            photoUri={photoUri}
             mode={mode}
+            slot={selectedSlot}
             progressEvent={progressEvent}
             onCancel={() => void handleCancelProcessing()}
           />
@@ -761,40 +754,30 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgCanvas,
   },
   procHeader: {
-    paddingHorizontal: 20,
-    paddingBottom: 10,
+    paddingHorizontal: 22,
+    paddingBottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   procTitle: {
     fontFamily: fonts.editorial,
-    fontSize: 23,
+    fontSize: 25,
     color: colors.textPrimary,
   },
   procClose: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(216, 204, 188, 0.7)',
     backgroundColor: colors.bgSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   procScroll: {
-    paddingHorizontal: 20,
-    paddingBottom: 32,
-  },
-  procPreview: {
-    height: 290,
-    borderRadius: 24,
-    overflow: 'hidden',
-    backgroundColor: '#1F1B18',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    position: 'relative',
-  },
-  procPreviewImg: {
-    width: '100%',
-    height: '100%',
+    flexGrow: 1,
+    paddingHorizontal: 22,
+    paddingBottom: 20,
   },
 });
