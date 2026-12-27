@@ -202,6 +202,30 @@ async function waitWithCountdown(
   }
 }
 
+function dataUrlToBlob(dataUrl: string): Blob | null {
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  let mime = 'image/jpeg';
+  let b64 = '';
+  if (match) {
+    mime = match[1] || 'image/jpeg';
+    b64 = match[2];
+  } else {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return null;
+    b64 = parts[1];
+  }
+  try {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
 export async function analyzeOutfitPhoto(
   uri: string,
   filename = 'outfit.jpg',
@@ -272,10 +296,17 @@ export async function analyzeOutfitPhoto(
   }
 
   const form = new FormData();
-  if (uri.startsWith('blob:') || uri.startsWith('data:') || uri.startsWith('http')) {
-    const blobResp = await fetch(uri);
-    const blob = await blobResp.blob();
+  if (uri.startsWith('data:')) {
+    const blob = dataUrlToBlob(uri);
+    if (!blob) {
+      throw new Error('No pudimos leer esta imagen. Intenta tomarla de nuevo.');
+    }
     form.append('file', blob, filename);
+  } else if (uri.startsWith('blob:') || uri.startsWith('http')) {
+    const blobResp = await fetch(uri);
+    const rawBlob = await blobResp.blob();
+    const typedBlob = rawBlob.type ? rawBlob : new Blob([rawBlob], { type: 'image/jpeg' });
+    form.append('file', typedBlob, filename);
   } else {
     form.append('file', { uri, name: filename, type: 'image/jpeg' } as unknown as Blob);
   }
@@ -293,7 +324,7 @@ export async function analyzeOutfitPhoto(
     const reqController = new AbortController();
     const onExternalAbort = () => reqController.abort();
     externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
-    const timeout = setTimeout(() => reqController.abort(), 55000);
+    const timeout = setTimeout(() => reqController.abort(), 62000);
 
     try {
       const uploadingTimer = setTimeout(() => {
@@ -313,15 +344,32 @@ export async function analyzeOutfitPhoto(
         clearTimeout(uploadingTimer);
       }
 
+      if (res.status === 400 || res.status === 413 || res.status === 422) {
+        let serverMsg = '';
+        try {
+          const errJson = (await res.json()) as { message?: string; detail?: string };
+          serverMsg = String(errJson.message || errJson.detail || '').trim();
+        } catch {
+          // Use generic copy below
+        }
+        throw Object.assign(
+          new Error(
+            serverMsg || 'No pudimos procesar esta foto. Intenta tomarla de nuevo con buena luz.'
+          ),
+          { nonRetryable: true }
+        );
+      }
+
       if (res.status === 429 || res.status === 503) {
         let retryAfter = 6;
         let queuePosition = attempt + 1;
-        let busyMessage = 'Los agentes IA están con alta demanda. Reintentando tu turno automáticamente…';
+        let busyMessage = 'El estudio IA está atendiendo muchas fotos ahora mismo. Reintentando tu turno automáticamente…';
         try {
           const errJson = (await res.json()) as {
             retry_after_seconds?: number;
             queue_position?: number;
             message?: string;
+            detail?: string;
           };
           if (typeof errJson.retry_after_seconds === 'number' && errJson.retry_after_seconds > 0) {
             retryAfter = Math.min(15, Math.max(2, errJson.retry_after_seconds));
@@ -329,7 +377,9 @@ export async function analyzeOutfitPhoto(
           if (typeof errJson.queue_position === 'number' && errJson.queue_position > 0) {
             queuePosition = errJson.queue_position;
           }
-          if (errJson.message) busyMessage = errJson.message;
+          if (errJson.message || errJson.detail) {
+            busyMessage = String(errJson.message || errJson.detail);
+          }
         } catch {
           const hdr = res.headers.get('retry-after');
           if (hdr) {
@@ -358,20 +408,56 @@ export async function analyzeOutfitPhoto(
           );
           continue;
         }
-        return fallbackResult;
+        throw Object.assign(
+          new Error(
+            busyMessage || 'El estudio IA está ocupado ahora mismo. Intenta nuevamente en unos segundos.'
+          ),
+          { nonRetryable: true }
+        );
       }
 
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        let serverMsg = '';
+        try {
+          const errJson = (await res.json()) as { message?: string; detail?: string };
+          serverMsg = String(errJson.message || errJson.detail || '').trim();
+        } catch {
+          // Ignore parse error
+        }
+        throw new Error(serverMsg || `HTTP ${res.status}`);
+      }
+
       const data = await res.json();
+      const rawCandidates = Array.isArray(data.candidates) ? (data.candidates as PhotoCandidate[]) : [];
+      const cleanCandidates = rawCandidates
+        .filter(
+          (c) =>
+            typeof c?.cutout_data_url === 'string' &&
+            c.cutout_data_url.startsWith('data:image/')
+        )
+        .map((c) => ({ ...c, selected: true }));
+
+      if (cleanCandidates.length === 0) {
+        throw Object.assign(
+          new Error(
+            'No pudimos obtener recortes limpios de esta foto. Intenta de nuevo con buena luz.'
+          ),
+          { nonRetryable: true }
+        );
+      }
+
       onProgress?.({ phase: 'done' });
       return {
-        candidates: (data.candidates ?? []).map((c: PhotoCandidate) => ({ ...c, selected: true })),
-        provider: String(data.provider ?? 'local_cutout'),
+        candidates: cleanCandidates,
+        provider: String(data.provider ?? 'gemini+cf_flux2_tryoff'),
         note: String(data.ai_ready_note ?? ''),
       };
     } catch (err) {
       if (externalSignal?.aborted || (err instanceof Error && err.name === 'AbortError' && externalSignal?.aborted)) {
         throw createAbortError();
+      }
+      if ((err as { nonRetryable?: boolean })?.nonRetryable) {
+        throw err;
       }
       if (attempt < MAX_RETRIES) {
         await waitWithCountdown(
@@ -389,14 +475,18 @@ export async function analyzeOutfitPhoto(
         );
         continue;
       }
-      return fallbackResult;
+      throw new Error(
+        'No pudimos conectar con el estudio de recorte. Revisa tu conexión e intenta de nuevo.'
+      );
     } finally {
       clearTimeout(timeout);
       externalSignal?.removeEventListener('abort', onExternalAbort);
     }
   }
 
-  return fallbackResult;
+  throw new Error(
+    'No pudimos conectar con el estudio de recorte. Revisa tu conexión e intenta de nuevo.'
+  );
 }
 
 export async function fetchPublicProfile(slug: string): Promise<PublicProfileData | null> {

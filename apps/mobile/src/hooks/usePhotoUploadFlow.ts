@@ -3,11 +3,12 @@ import { Animated } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import type { CameraViewfinderHandle } from '../components/upload/CameraViewfinder';
 import { analyzeOutfitPhoto, ExtractionProgressEvent } from '../lib/api';
+import { normalizeWebPhotoDataUrl } from '../lib/cardExport';
 import { IS_MOBILE_WEB, IS_WEB, USE_NATIVE_DRIVER } from '../lib/platform';
 import { openWebNativeCamera } from '../lib/webCamera';
 import type { GarmentSlot, PhotoCandidate } from '../types/models';
 
-export type UploadStage = 'camera' | 'processing' | 'results';
+export type UploadStage = 'camera' | 'processing' | 'results' | 'error';
 
 export interface UsePhotoUploadFlowOptions {
   addGarmentsFromPhoto: (
@@ -41,6 +42,7 @@ export function usePhotoUploadFlow({
   const [progressEvent, setProgressEvent] = useState<ExtractionProgressEvent | null>(null);
   const [candidates, setCandidates] = useState<PhotoCandidate[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -90,6 +92,7 @@ export function usePhotoUploadFlow({
     setProgressEvent({ phase: 'checking_queue' });
     setCandidates([]);
     setNote(null);
+    setErrorMessage(null);
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -112,13 +115,12 @@ export function usePhotoUploadFlow({
       setStage('results');
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
-      showMessage('No pudimos analizar la foto. Intenta de nuevo.');
-      setStage('camera');
-      setPhotoUri(null);
-      if (wasLiveRef.current && IS_WEB) {
-        const res = await cameraRef.current?.startCamera(facingMode);
-        if (res === 'live') setCameraLive(true);
-      }
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'No pudimos analizar esta foto. Intenta nuevamente.';
+      setErrorMessage(msg);
+      setStage('error');
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -141,7 +143,11 @@ export function usePhotoUploadFlow({
       });
       if (!result.canceled && result.assets[0]?.uri) {
         setShowPermissionOverlay(false);
-        await runExtraction(result.assets[0].uri);
+        const pickedUri = result.assets[0].uri;
+        const normalizedUri = IS_WEB
+          ? await normalizeWebPhotoDataUrl(pickedUri, 1024, 0.84)
+          : pickedUri;
+        await runExtraction(normalizedUri);
       }
     } catch {
       showMessage('No se pudo abrir la cámara en este dispositivo');
@@ -150,7 +156,11 @@ export function usePhotoUploadFlow({
 
   const handleRequestCamera = async () => {
     if (IS_MOBILE_WEB) {
-      openWebNativeCamera(facingMode, handleNativeWebPhoto);
+      openWebNativeCamera(facingMode, handleNativeWebPhoto, {
+        maxDim: 1024,
+        quality: 0.84,
+        onError: (msg) => showMessage(msg),
+      });
       return;
     }
     if (!IS_WEB) {
@@ -186,7 +196,11 @@ export function usePhotoUploadFlow({
       });
       if (!result.canceled && result.assets[0]?.uri) {
         setShowPermissionOverlay(false);
-        await runExtraction(result.assets[0].uri);
+        const pickedUri = result.assets[0].uri;
+        const normalizedUri = IS_WEB
+          ? await normalizeWebPhotoDataUrl(pickedUri, 1024, 0.84)
+          : pickedUri;
+        await runExtraction(normalizedUri);
       }
     } catch {
       showMessage('No se pudo abrir la galería en este dispositivo');
@@ -204,7 +218,11 @@ export function usePhotoUploadFlow({
 
   const handleShutter = async () => {
     if (IS_MOBILE_WEB) {
-      openWebNativeCamera(facingMode, handleNativeWebPhoto);
+      openWebNativeCamera(facingMode, handleNativeWebPhoto, {
+        maxDim: 1024,
+        quality: 0.84,
+        onError: (msg) => showMessage(msg),
+      });
       return;
     }
     if (cameraLive && IS_WEB) {
@@ -247,6 +265,7 @@ export function usePhotoUploadFlow({
   const handleRetake = async () => {
     setCandidates([]);
     setNote(null);
+    setErrorMessage(null);
     setPhotoUri(null);
     setStage('camera');
     if (wasLiveRef.current && IS_WEB) {
@@ -255,6 +274,12 @@ export function usePhotoUploadFlow({
         setCameraLive(true);
         setShowPermissionOverlay(false);
       }
+    }
+  };
+
+  const handleRetryExtraction = async () => {
+    if (photoUri) {
+      await runExtraction(photoUri);
     }
   };
 
@@ -302,6 +327,7 @@ export function usePhotoUploadFlow({
     progressEvent,
     candidates,
     note,
+    errorMessage,
     saving,
     handleRequestCamera,
     handlePickGallery,
@@ -309,6 +335,7 @@ export function usePhotoUploadFlow({
     handleFlipCamera,
     handleCancelProcessing,
     handleRetake,
+    handleRetryExtraction,
     handleToggleCandidate,
     handleUpdateCandidateName,
     handleSave,

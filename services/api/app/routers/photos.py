@@ -3,14 +3,23 @@ from __future__ import annotations
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
-from app.services.ai_tryoff import AIProviderBusyError
+from app.services.ai_tryoff import AIExtractionError, AIProviderBusyError
 from app.services.extractor import get_extractor
 from app.services.queue_manager import QueueFullError, photo_queue
 
 router = APIRouter(prefix="/photos", tags=["photos"])
 
 MAX_BYTES = 10 * 1024 * 1024  # 10 MB
-ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "image/jpg"}
+ALLOWED_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/jpg",
+    "image/pjpeg",
+    "image/heic",
+    "image/heif",
+    "application/octet-stream",
+}
 
 
 @router.get("/queue-status")
@@ -27,7 +36,7 @@ async def analyze_photo(
 ):
     """Validate an uploaded photo, wait in the FIFO queue, and return garment cutouts."""
     content_type = (file.content_type or "").lower()
-    if content_type and content_type not in ALLOWED_TYPES:
+    if content_type and content_type not in ALLOWED_TYPES and not content_type.startswith("image/"):
         raise HTTPException(
             status_code=400,
             detail=f"Formato no soportado ({content_type}). Usa JPG, PNG o WebP.",
@@ -65,6 +74,14 @@ async def analyze_photo(
                 "code": "ai_busy",
                 "queue_position": photo_queue.queued_jobs + 1,
                 "retry_after_seconds": exc.retry_after_seconds,
+                "message": exc.message,
+            },
+        )
+    except AIExtractionError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "code": exc.code,
                 "message": exc.message,
             },
         )

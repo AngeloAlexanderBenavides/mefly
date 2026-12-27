@@ -16,6 +16,7 @@ import {
   CameraViewfinder,
   CameraViewfinderHandle,
 } from '../upload/CameraViewfinder';
+import { MobileCaptureStudio } from '../upload/MobileCaptureStudio';
 import { normalizeWebPhotoDataUrl } from '../../lib/cardExport';
 import { IS_MOBILE_WEB, USE_NATIVE_DRIVER, webBackdropBlur } from '../../lib/platform';
 import { openWebNativeCamera } from '../../lib/webCamera';
@@ -227,129 +228,160 @@ export function QuickLookCameraModal({
       onRequestClose={handleClose}
     >
       <View style={styles.root}>
-        <CameraViewfinder
-          ref={cameraRef}
-          mode="outfit"
-          facingMode={facingMode}
-          isLive={cameraLive}
-          hideSilhouette
-          guideLabel={
-            IS_MOBILE_WEB
-              ? 'Toca el botón para abrir tu cámara'
-              : 'Encuadra tu look para la portada'
-          }
-        />
-
-        <View style={styles.scrimTop} pointerEvents="none">
-          <Svg width="100%" height="100%" preserveAspectRatio="none">
-            <Defs>
-              <LinearGradient id="qlScrimTop" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#121214" stopOpacity={0.52} />
-                <Stop offset="100%" stopColor="#121214" stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Rect x={0} y={0} width="100%" height="100%" fill="url(#qlScrimTop)" />
-          </Svg>
-        </View>
-        <View style={styles.scrimBottom} pointerEvents="none">
-          <Svg width="100%" height="100%" preserveAspectRatio="none">
-            <Defs>
-              <LinearGradient id="qlScrimBot" x1="0" y1="1" x2="0" y2="0">
-                <Stop offset="0%" stopColor="#121214" stopOpacity={0.58} />
-                <Stop offset="100%" stopColor="#121214" stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Rect x={0} y={0} width="100%" height="100%" fill="url(#qlScrimBot)" />
-          </Svg>
-        </View>
-
-        {/* Top bar */}
-        <View style={[styles.topBar, { paddingTop: Math.max(16, insets.top + 10) }]}>
-          <View style={[styles.titlePill, webGlass]}>
-            <Ionicons name="sparkles-outline" size={13} color={colors.accentPrimary} />
-            <Text style={styles.titlePillText}>Foto de portada</Text>
-          </View>
-          <Pressable
-            style={[styles.closeBtn, webGlass]}
-            onPress={handleClose}
-            accessibilityLabel="Cerrar cámara"
-          >
-            <Ionicons name="close" size={20} color="#FAF8F5" />
-          </Pressable>
-        </View>
-
-        <View style={{ flex: 1 }} pointerEvents="none" />
-
-        {/* Bottom camera controls */}
-        <View style={[styles.bottomBar, { paddingBottom: Math.max(26, insets.bottom + 14) }]}>
-          <View style={styles.sideControl}>
-            <Pressable
-              style={({ pressed }) => [styles.sideBtn, webGlass, pressed && styles.pressed]}
-              onPress={() => void handlePickGallery()}
-              accessibilityLabel="Elegir foto de galería"
-            >
-              <Ionicons name="images-outline" size={21} color="#FAF8F5" />
-            </Pressable>
-            <Text style={styles.sideLabel}>Galería</Text>
-          </View>
-
-          <Pressable
-            style={({ pressed }) => [styles.shutterRing, pressed && styles.shutterPressed]}
-            onPress={() => void handleShutter()}
-            accessibilityLabel="Tomar foto de portada"
-          >
-            <View style={styles.shutterCore} />
-          </Pressable>
-
-          <View style={styles.sideControl}>
-            <Pressable
-              style={({ pressed }) => [styles.sideBtn, webGlass, pressed && styles.pressed]}
-              onPress={() => void handleFlip()}
-              accessibilityLabel="Voltear cámara"
-            >
-              <Ionicons name="camera-reverse-outline" size={21} color="#FAF8F5" />
-            </Pressable>
-            <Text style={styles.sideLabel}>
-              {IS_MOBILE_WEB ? (facingMode === 'user' ? 'Frontal' : 'Trasera') : 'Voltear'}
-            </Text>
-          </View>
-        </View>
-
-        {/* Clean permission overlay */}
-        {showPermissionOverlay && (
-          <View style={[styles.permOverlay, webGlass]}>
-            <Pressable
-              style={[styles.permCloseBtn, { top: Math.max(16, insets.top + 10) }]}
-              onPress={handleClose}
-              accessibilityLabel="Cerrar"
-            >
-              <Ionicons name="close" size={20} color="#FAF8F5" />
-            </Pressable>
-
-            <View style={styles.permIconCircle}>
-              <Ionicons name="camera-outline" size={28} color={colors.accentPrimary} />
+        {IS_MOBILE_WEB ? (
+          <>
+            <View style={[styles.topBar, { paddingTop: Math.max(16, insets.top + 10) }]}>
+              <View style={[styles.titlePill, webGlass]}>
+                <Ionicons name="sparkles-outline" size={13} color={colors.accentPrimary} />
+                <Text style={styles.titlePillText}>Foto de portada</Text>
+              </View>
+              <Pressable
+                style={[styles.closeBtn, webGlass]}
+                onPress={handleClose}
+                accessibilityLabel="Cerrar cámara"
+              >
+                <Ionicons name="close" size={20} color="#FAF8F5" />
+              </Pressable>
             </View>
-            <Text style={styles.permTitle}>Activa tu cámara</Text>
-            <Text style={styles.permDesc}>
-              {permissionDenied
-                ? 'El navegador bloqueó el acceso. Puedes habilitarla en los ajustes del sitio o elegir una foto de tu galería.'
-                : 'Toma tu selfie o foto en el espejo para ponerla directo en tu portada — sin escaneo ni espera.'}
-            </Text>
 
-            <Pressable
-              style={({ pressed }) => [styles.btnAllow, pressed && { opacity: 0.88 }]}
-              onPress={() => void handleRequestCamera()}
-            >
-              <Text style={styles.btnAllowText}>Permitir cámara</Text>
-            </Pressable>
+            <MobileCaptureStudio
+              variant="look"
+              facingMode={facingMode}
+              onOpenCamera={() =>
+                openWebNativeCamera(
+                  facingMode,
+                  (uri) => {
+                    onCapture(uri);
+                    onClose();
+                  },
+                  { maxDim: 1280, quality: 0.88, onError: onNotify }
+                )
+              }
+              onPickGallery={() => void handlePickGallery()}
+              onSelectFacing={(f) => setFacingMode(f)}
+            />
+          </>
+        ) : (
+          <>
+            <CameraViewfinder
+              ref={cameraRef}
+              mode="outfit"
+              facingMode={facingMode}
+              isLive={cameraLive}
+              hideSilhouette
+              guideLabel="Encuadra tu look para la portada"
+            />
 
-            <Pressable style={styles.btnPermAlt} onPress={() => void handlePickGallery()}>
-              <Text style={styles.btnPermAltText}>O elegir de mi galería</Text>
-            </Pressable>
-          </View>
+            <View style={styles.scrimTop} pointerEvents="none">
+              <Svg width="100%" height="100%" preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id="qlScrimTop" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0%" stopColor="#121214" stopOpacity={0.52} />
+                    <Stop offset="100%" stopColor="#121214" stopOpacity={0} />
+                  </LinearGradient>
+                </Defs>
+                <Rect x={0} y={0} width="100%" height="100%" fill="url(#qlScrimTop)" />
+              </Svg>
+            </View>
+            <View style={styles.scrimBottom} pointerEvents="none">
+              <Svg width="100%" height="100%" preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id="qlScrimBot" x1="0" y1="1" x2="0" y2="0">
+                    <Stop offset="0%" stopColor="#121214" stopOpacity={0.58} />
+                    <Stop offset="100%" stopColor="#121214" stopOpacity={0} />
+                  </LinearGradient>
+                </Defs>
+                <Rect x={0} y={0} width="100%" height="100%" fill="url(#qlScrimBot)" />
+              </Svg>
+            </View>
+
+            {/* Top bar */}
+            <View style={[styles.topBar, { paddingTop: Math.max(16, insets.top + 10) }]}>
+              <View style={[styles.titlePill, webGlass]}>
+                <Ionicons name="sparkles-outline" size={13} color={colors.accentPrimary} />
+                <Text style={styles.titlePillText}>Foto de portada</Text>
+              </View>
+              <Pressable
+                style={[styles.closeBtn, webGlass]}
+                onPress={handleClose}
+                accessibilityLabel="Cerrar cámara"
+              >
+                <Ionicons name="close" size={20} color="#FAF8F5" />
+              </Pressable>
+            </View>
+
+            <View style={{ flex: 1 }} pointerEvents="none" />
+
+            {/* Bottom camera controls */}
+            <View style={[styles.bottomBar, { paddingBottom: Math.max(26, insets.bottom + 14) }]}>
+              <View style={styles.sideControl}>
+                <Pressable
+                  style={({ pressed }) => [styles.sideBtn, webGlass, pressed && styles.pressed]}
+                  onPress={() => void handlePickGallery()}
+                  accessibilityLabel="Elegir foto de galería"
+                >
+                  <Ionicons name="images-outline" size={21} color="#FAF8F5" />
+                </Pressable>
+                <Text style={styles.sideLabel}>Galería</Text>
+              </View>
+
+              <Pressable
+                style={({ pressed }) => [styles.shutterRing, pressed && styles.shutterPressed]}
+                onPress={() => void handleShutter()}
+                accessibilityLabel="Tomar foto de portada"
+              >
+                <View style={styles.shutterCore} />
+              </Pressable>
+
+              <View style={styles.sideControl}>
+                <Pressable
+                  style={({ pressed }) => [styles.sideBtn, webGlass, pressed && styles.pressed]}
+                  onPress={() => void handleFlip()}
+                  accessibilityLabel="Voltear cámara"
+                >
+                  <Ionicons name="camera-reverse-outline" size={21} color="#FAF8F5" />
+                </Pressable>
+                <Text style={styles.sideLabel}>Voltear</Text>
+              </View>
+            </View>
+
+            {/* Clean permission overlay */}
+            {showPermissionOverlay && (
+              <View style={[styles.permOverlay, webGlass]}>
+                <Pressable
+                  style={[styles.permCloseBtn, { top: Math.max(16, insets.top + 10) }]}
+                  onPress={handleClose}
+                  accessibilityLabel="Cerrar"
+                >
+                  <Ionicons name="close" size={20} color="#FAF8F5" />
+                </Pressable>
+
+                <View style={styles.permIconCircle}>
+                  <Ionicons name="camera-outline" size={28} color={colors.accentPrimary} />
+                </View>
+                <Text style={styles.permTitle}>Activa tu cámara</Text>
+                <Text style={styles.permDesc}>
+                  {permissionDenied
+                    ? 'El navegador bloqueó el acceso. Puedes habilitarla en los ajustes del sitio o elegir una foto de tu galería.'
+                    : 'Toma tu selfie o foto en el espejo para ponerla directo en tu portada — sin escaneo ni espera.'}
+                </Text>
+
+                <Pressable
+                  style={({ pressed }) => [styles.btnAllow, pressed && { opacity: 0.88 }]}
+                  onPress={() => void handleRequestCamera()}
+                >
+                  <Text style={styles.btnAllowText}>Permitir cámara</Text>
+                </Pressable>
+
+                <Pressable style={styles.btnPermAlt} onPress={() => void handlePickGallery()}>
+                  <Text style={styles.btnPermAltText}>O elegir de mi galería</Text>
+                </Pressable>
+              </View>
+            )}
+
+            <Animated.View pointerEvents="none" style={[styles.flash, { opacity: flashAnim }]} />
+          </>
         )}
-
-        <Animated.View pointerEvents="none" style={[styles.flash, { opacity: flashAnim }]} />
       </View>
     </Modal>
   );

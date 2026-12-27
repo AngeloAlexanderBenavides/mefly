@@ -7,4 +7,8 @@ export {
 export { ExtractedGarmentsView } from './ExtractedGarmentsView';
 export { GarmentExtractionLoader } from './GarmentExtractionLoader';
 export { GarmentSlotGlyph } from './GarmentSlotGlyph';
+export {
+  MobileCaptureStudio,
+  type MobileCaptureVariant,
+} from './MobileCaptureStudio';
 export { PhotoScanOverlay, type PhotoScanOverlayProps } from './PhotoScanOverlay';

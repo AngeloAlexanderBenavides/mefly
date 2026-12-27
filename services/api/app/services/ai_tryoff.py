@@ -19,15 +19,32 @@ from app.services.image_cutout import (
 )
 
 __all__ = [
+    "AIExtractionError",
     "AIProviderBusyError",
     "HEX_RE",
     "detect_garments_gemini",
     "extract_garment_flux2_tryoff",
+    "extract_garment_flux2_tryoff_with_status",
     "is_light_garment",
     "prepare_reference_jpeg",
     "remove_studio_backdrop_to_webp_data_url",
     "remove_studio_white_to_webp_data_url",
 ]
+
+
+class AIExtractionError(Exception):
+    """Raised when clean AI garment extraction fails without returning raw body crops."""
+
+    def __init__(
+        self,
+        message: str,
+        code: str = "extraction_failed",
+        status_code: int = 503,
+    ) -> None:
+        super().__init__(message)
+        self.message = message
+        self.code = code
+        self.status_code = status_code
 
 
 class AIProviderBusyError(Exception):
@@ -250,11 +267,20 @@ def _build_tryoff_prompt(item: dict[str, Any]) -> str:
     desc = item.get("visual_description") or item.get("name") or "clothing item"
     slot = item.get("slot") or "torso"
     if slot == "shoes":
-        framing = "pair of shoes neatly placed side by side at a slight three-quarter studio angle"
+        framing = (
+            "isolated clean pair of shoes placed side by side at a slight three-quarter studio angle, "
+            "completely empty inside with zero feet, zero ankles, zero legs, zero socks, zero floor"
+        )
     elif slot == "bag":
-        framing = "handbag standing upright cleanly centered facing forward"
+        framing = (
+            "isolated handbag standing upright cleanly centered facing forward "
+            "with zero hands, zero arms, zero body"
+        )
     else:
-        framing = "clean front-facing e-commerce flat-lay product photograph centered with full silhouette visible"
+        framing = (
+            "clean front-facing e-commerce flat-lay product photograph centered with full silhouette visible, "
+            "completely empty unworn garment with sleeves/legs hanging naturally empty"
+        )
 
     if is_light_garment(item):
         bg_clause = (
@@ -273,9 +299,83 @@ def _build_tryoff_prompt(item: dict[str, Any]) -> str:
     return (
         f"Extract ONLY the {desc} from the reference photo. "
         f"Render it as a {framing} on {bg_clause}. "
-        "No person, no body, no skin, no arms, no hands, no legs, no head, no mannequin, no hanger, "
-        "no other garments, no text, no watermark. Soft even studio lighting, preserve exact fabric color, texture, cut, and details."
+        "No person, no body, no skin, no arms, no wrists, no hands, no fingers, no legs, no ankles, "
+        "no feet, no head, no mannequin, no hanger, no floor, no room background, no other garments, "
+        "no text, no watermark. Soft even studio lighting, preserve exact fabric color, texture, cut, and details."
     )
+
+
+async def extract_garment_flux2_tryoff_with_status(
+    ref_jpeg: bytes,
+    item: dict[str, Any],
+    client: httpx.AsyncClient,
+) -> tuple[str | None, str | None]:
+    """Run Cloudflare FLUX.2 Klein 4B Image-to-Image Try-Off and return (cutout_url, status).
+
+    status is None on success, 'busy' on 429/503/timeout, or 'error' on other failures.
+    """
+    if not settings.cf_account_id or not settings.cf_api_token:
+        return None, "error"
+
+    url = (
+        f"https://api.cloudflare.com/client/v4/accounts/"
+        f"{settings.cf_account_id}/ai/run/{settings.cf_tryoff_model}"
+    )
+    prompt = _build_tryoff_prompt(item)
+    busy_backoffs = (1.8, 3.5)
+
+    for attempt in range(3):
+        try:
+            resp = await client.post(
+                url,
+                headers={"Authorization": f"Bearer {settings.cf_api_token}"},
+                data={"prompt": prompt, "width": "512", "height": "512"},
+                files={"input_image_0": ("ref.jpg", ref_jpeg, "image/jpeg")},
+            )
+        except httpx.TimeoutException:
+            if attempt < 1:
+                await asyncio.sleep(1.2)
+                continue
+            return None, "busy"
+        except Exception:
+            return None, "error"
+
+        if resp.status_code in (429, 503):
+            if attempt < 2:
+                wait_s = min(6.0, _parse_retry_after(resp.headers.get("retry-after"), busy_backoffs[attempt]))
+                await asyncio.sleep(wait_s)
+                continue
+            return None, "busy"
+
+        if resp.status_code >= 500:
+            if attempt < 2:
+                await asyncio.sleep(1.5)
+                continue
+            return None, "error"
+
+        if resp.status_code != 200:
+            return None, "error"
+
+        try:
+            ctype = resp.headers.get("content-type", "")
+            if "json" in ctype:
+                img_b64 = resp.json().get("result", {}).get("image")
+                if not img_b64:
+                    return None, "error"
+                raw_out = base64.b64decode(img_b64)
+            else:
+                raw_out = resp.content
+            im = Image.open(BytesIO(raw_out))
+            cutout = remove_studio_backdrop_to_webp_data_url(
+                im,
+                max_dim=440,
+                contrast_backdrop=is_light_garment(item),
+            )
+            return cutout, None
+        except Exception:
+            return None, "error"
+
+    return None, "error"
 
 
 async def extract_garment_flux2_tryoff(
@@ -284,43 +384,5 @@ async def extract_garment_flux2_tryoff(
     client: httpx.AsyncClient,
 ) -> str | None:
     """Run Cloudflare FLUX.2 Klein 4B Image-to-Image Try-Off and strip studio backdrop."""
-    if not settings.cf_account_id or not settings.cf_api_token:
-        return None
-
-    url = (
-        f"https://api.cloudflare.com/client/v4/accounts/"
-        f"{settings.cf_account_id}/ai/run/{settings.cf_tryoff_model}"
-    )
-    prompt = _build_tryoff_prompt(item)
-
-    try:
-        resp = None
-        for attempt in range(2):
-            resp = await client.post(
-                url,
-                headers={"Authorization": f"Bearer {settings.cf_api_token}"},
-                data={"prompt": prompt, "width": "512", "height": "512"},
-                files={"input_image_0": ("ref.jpg", ref_jpeg, "image/jpeg")},
-            )
-            if resp.status_code in (429, 503) and attempt == 0:
-                await asyncio.sleep(2.2)
-                continue
-            break
-        if resp is None or resp.status_code != 200:
-            return None
-        ctype = resp.headers.get("content-type", "")
-        if "json" in ctype:
-            img_b64 = resp.json().get("result", {}).get("image")
-            if not img_b64:
-                return None
-            raw_out = base64.b64decode(img_b64)
-        else:
-            raw_out = resp.content
-        im = Image.open(BytesIO(raw_out))
-        return remove_studio_backdrop_to_webp_data_url(
-            im,
-            max_dim=440,
-            contrast_backdrop=is_light_garment(item),
-        )
-    except Exception:
-        return None
+    cutout, _ = await extract_garment_flux2_tryoff_with_status(ref_jpeg, item, client)
+    return cutout

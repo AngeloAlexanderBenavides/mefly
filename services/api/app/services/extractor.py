@@ -10,9 +10,10 @@ from PIL import Image, ImageOps
 
 from app.config import settings
 from app.services.ai_tryoff import (
+    AIExtractionError,
     AIProviderBusyError,
     detect_garments_gemini,
-    extract_garment_flux2_tryoff,
+    extract_garment_flux2_tryoff_with_status,
 )
 from app.services.image_cutout import cutout_garment_data_url, prepare_reference_jpeg
 
@@ -175,72 +176,95 @@ class HybridAITryOffExtractor(GarmentExtractor):
     1. Gemini 3.5 Flash Lite detects all garments, labels, colors, style tags, and boxes.
     2. Cloudflare Workers AI FLUX.2 Klein 4B extracts each garment flat-lay without body/arms,
        and Pillow strips the pure-white backdrop into a compact RGBA WebP.
-    Falls back cleanly to box crop or local preview if any external stage fails.
+    Raises structured AIExtractionError / AIProviderBusyError instead of returning raw body crops.
     """
 
     async def analyze(self, image_bytes: bytes, filename: str, mode: str = "outfit", slot: str = "torso") -> dict[str, Any]:
         try:
             ref_jpeg, orig_w, orig_h = prepare_reference_jpeg(image_bytes, max_dim=896)
+        except Exception as exc:
+            raise AIExtractionError(
+                "No pudimos leer esta imagen. Intenta tomar la foto nuevamente.",
+                code="invalid_image",
+                status_code=400,
+            ) from exc
+
+        try:
             detected_style, items = await detect_garments_gemini(ref_jpeg, mode=mode, preferred_slot=slot)
             if not items:
-                raise ValueError("No garments detected by Gemini")
-        except AIProviderBusyError:
+                raise AIExtractionError(
+                    "No detectamos prendas claras en esta foto. Intenta con mejor luz y cuerpo completo.",
+                    code="no_garments",
+                    status_code=422,
+                )
+        except (AIProviderBusyError, AIExtractionError):
             raise
-        except Exception:
-            return await LocalPreviewExtractor().analyze(image_bytes, filename, mode=mode, slot=slot)
+        except Exception as exc:
+            raise AIExtractionError(
+                "No pudimos analizar esta foto en este momento. Intenta de nuevo.",
+                code="vision_failed",
+                status_code=503,
+            ) from exc
 
-        orig_img = ImageOps.exif_transpose(Image.open(BytesIO(image_bytes))).convert("RGB")
         cf_ready = bool(settings.cf_account_id and settings.cf_api_token)
-        tryoff_successes = 0
+        if not cf_ready:
+            raise AIExtractionError(
+                "El estudio de recorte no está disponible en este momento.",
+                code="tryoff_unavailable",
+                status_code=503,
+            )
 
-        if cf_ready:
-            sem = asyncio.Semaphore(4)
-            async with httpx.AsyncClient(timeout=35.0) as client:
-                async def _run_one(item: dict[str, Any]) -> str | None:
-                    async with sem:
-                        return await extract_garment_flux2_tryoff(ref_jpeg, item, client)
+        sem = asyncio.Semaphore(2)
+        async with httpx.AsyncClient(timeout=26.0) as client:
+            async def _run_one(item: dict[str, Any]) -> tuple[str | None, str | None]:
+                async with sem:
+                    return await extract_garment_flux2_tryoff_with_status(ref_jpeg, item, client)
 
-                cutouts = await asyncio.gather(*(_run_one(it) for it in items))
-        else:
-            cutouts = [None] * len(items)
+            results = await asyncio.gather(*(_run_one(it) for it in items))
 
         candidates: list[dict[str, Any]] = []
-        for item, ai_cutout in zip(items, cutouts):
+        any_busy = False
+        for item, (ai_cutout, status) in zip(items, results):
             if ai_cutout:
-                cutout_url = ai_cutout
-                tryoff_successes += 1
-            else:
-                y1, x1, y2, x2 = item["box_2d"]
-                crop = orig_img.crop((
-                    int(orig_w * (x1 / 1000.0)),
-                    int(orig_h * (y1 / 1000.0)),
-                    max(int(orig_w * (x1 / 1000.0)) + 2, int(orig_w * (x2 / 1000.0))),
-                    max(int(orig_h * (y1 / 1000.0)) + 2, int(orig_h * (y2 / 1000.0))),
-                ))
-                cutout_url = cutout_garment_data_url(crop, max_dim=400)
+                candidates.append({
+                    "name": item["name"],
+                    "category": item["category"],
+                    "slot": item["slot"],
+                    "color": item["color"],
+                    "color_hex": item["color_hex"],
+                    "svg_key": item["svg_key"],
+                    "confidence": item["confidence"],
+                    "warmth_level": item["warmth_level"],
+                    "style_tags": item["style_tags"],
+                    "cutout_data_url": ai_cutout,
+                })
+            elif status == "busy":
+                any_busy = True
 
-            candidates.append({
-                "name": item["name"],
-                "category": item["category"],
-                "slot": item["slot"],
-                "color": item["color"],
-                "color_hex": item["color_hex"],
-                "svg_key": item["svg_key"],
-                "confidence": item["confidence"],
-                "warmth_level": item["warmth_level"],
-                "style_tags": item["style_tags"],
-                "cutout_data_url": cutout_url,
-            })
+        if not candidates:
+            if any_busy:
+                raise AIProviderBusyError(
+                    message="El estudio IA está atendiendo muchas fotos ahora mismo. Reintentando tu turno automáticamente…",
+                    retry_after_seconds=6,
+                    provider="cloudflare",
+                )
+            raise AIExtractionError(
+                "No pudimos aislar las prendas limpiamente en esta foto. Intenta con buena luz o repite la captura.",
+                code="tryoff_failed",
+                status_code=503,
+            )
 
-        if tryoff_successes > 0:
-            provider = "gemini+cf_flux2_tryoff"
-            note = f"Try-Off IA: {tryoff_successes}/{len(candidates)} prendas extraídas sin fondo ni cuerpo."
+        if len(candidates) == len(items):
+            count_word = "prenda lista" if len(candidates) == 1 else "prendas listas"
+            note = f"{len(candidates)} {count_word} sin fondo. Toca para editar antes de guardar."
         else:
-            provider = "gemini_crop"
-            note = "Prendas detectadas con Gemini Vision. Configura Cloudflare Workers AI para extracción sin cuerpo."
+            note = (
+                f"Aislamos {len(candidates)} de {len(items)} prendas limpias. "
+                "Si faltó alguna, súbela individualmente en '1 Prenda'."
+            )
 
         return {
-            "provider": provider,
+            "provider": "gemini+cf_flux2_tryoff",
             "ai_ready_note": note,
             "filename": filename,
             "image": {"width": orig_w, "height": orig_h, "orientation": "portrait" if orig_h >= orig_w else "landscape"},

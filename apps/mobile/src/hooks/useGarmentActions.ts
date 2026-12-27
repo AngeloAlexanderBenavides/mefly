@@ -112,7 +112,7 @@ export function useGarmentActions({
         isFavorite: false,
         laundryStatus: 'clean',
         season: 'all',
-        imageUrl: c.cutout_data_url ?? photoUri,
+        imageUrl: c.cutout_data_url ?? null,
       }));
       setGarments((prev) => [...addedLocal, ...prev]);
       equipAdded(addedLocal);

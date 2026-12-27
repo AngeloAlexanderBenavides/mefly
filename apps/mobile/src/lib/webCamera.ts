@@ -1,6 +1,31 @@
 import { normalizeWebPhotoDataUrl } from './cardExport';
 import { IS_WEB } from './platform';
 
+export interface OpenWebNativeCameraOptions {
+  maxDim?: number;
+  quality?: number;
+  onError?: (msg: string) => void;
+}
+
+function readFileAsDataUrl(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
+          resolve(reader.result);
+        } else {
+          resolve(null);
+        }
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 /**
  * Synchronously open the phone's real native Photo Camera via <input capture>.
  * Must be invoked directly inside a user tap handler (no await beforehand)
@@ -8,9 +33,14 @@ import { IS_WEB } from './platform';
  */
 export function openWebNativeCamera(
   facing: 'environment' | 'user',
-  onPhoto: (dataUrl: string) => void
+  onPhoto: (dataUrl: string) => void,
+  options?: OpenWebNativeCameraOptions
 ): boolean {
   if (!IS_WEB || typeof document === 'undefined') return false;
+
+  const maxDim = options?.maxDim ?? 1024;
+  const quality = options?.quality ?? 0.84;
+  const onError = options?.onError;
 
   const input = document.createElement('input');
   input.type = 'file';
@@ -36,13 +66,30 @@ export function openWebNativeCamera(
     cleanup();
     if (!file) return;
     const tempUrl = URL.createObjectURL(file);
-    void normalizeWebPhotoDataUrl(tempUrl, 1280)
-      .then((dataUrl) => {
-        onPhoto(dataUrl);
-      })
-      .finally(() => {
+    void (async () => {
+      try {
+        const normalized = await normalizeWebPhotoDataUrl(tempUrl, maxDim, quality);
+        if (normalized.startsWith('data:image/')) {
+          onPhoto(normalized);
+          return;
+        }
+        const fallbackDataUrl = await readFileAsDataUrl(file);
+        if (fallbackDataUrl) {
+          onPhoto(fallbackDataUrl);
+          return;
+        }
+        onError?.('No pudimos leer esa foto. Intenta nuevamente.');
+      } catch {
+        const fallbackDataUrl = await readFileAsDataUrl(file);
+        if (fallbackDataUrl) {
+          onPhoto(fallbackDataUrl);
+          return;
+        }
+        onError?.('No pudimos leer esa foto. Intenta nuevamente.');
+      } finally {
         URL.revokeObjectURL(tempUrl);
-      });
+      }
+    })();
   };
 
   input.addEventListener('change', handleChange);

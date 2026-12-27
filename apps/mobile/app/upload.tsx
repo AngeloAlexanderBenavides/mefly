@@ -16,6 +16,7 @@ import {
   CameraViewfinder,
   ExtractedGarmentsView,
   GarmentExtractionLoader,
+  MobileCaptureStudio,
 } from '../src/components/upload';
 import { useApp } from '../src/context/AppContext';
 import { usePhotoUploadFlow } from '../src/hooks';
@@ -98,6 +99,141 @@ export default function UploadScreen() {
     );
   }
 
+  if (flow.stage === 'error') {
+    return (
+      <View
+        style={[
+          styles.processingRoot,
+          {
+            paddingTop: Math.max(16, insets.top + 10),
+            paddingBottom: Math.max(24, insets.bottom + 14),
+          },
+        ]}
+      >
+        <View style={styles.procHeader}>
+          <Text style={styles.procTitle}>No pudimos extraer</Text>
+          <Pressable
+            style={styles.procClose}
+            onPress={() => {
+              flow.cameraRef.current?.stopCamera();
+              router.back();
+            }}
+            accessibilityLabel="Cerrar"
+          >
+            <Ionicons name="close" size={16} color={colors.textPrimary} />
+          </Pressable>
+        </View>
+
+        <View style={styles.errorBody}>
+          <View style={styles.errorIconCircle}>
+            <Ionicons name="alert-circle-outline" size={30} color={colors.accentPrimary} />
+          </View>
+          <Text style={styles.errorHeading}>No logramos aislar tus prendas</Text>
+          <Text style={styles.errorMessage}>
+            {flow.errorMessage ||
+              'Intenta nuevamente con buena luz y sin personas u objetos tapando tu ropa.'}
+          </Text>
+
+          <View style={styles.errorPrivacyRow}>
+            <Ionicons name="lock-closed-outline" size={13} color={colors.textSecondary} />
+            <Text style={styles.errorPrivacyText}>
+              No guardamos tu foto original en tu clóset
+            </Text>
+          </View>
+
+          <View style={styles.errorActions}>
+            <Pressable
+              style={({ pressed }) => [styles.errorPrimaryBtn, pressed && styles.errorPressed]}
+              onPress={() => void flow.handleRetryExtraction()}
+            >
+              <Text style={styles.errorPrimaryText}>Reintentar análisis</Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.errorSecondaryBtn, pressed && styles.errorPressed]}
+              onPress={() => void flow.handleRetake()}
+            >
+              <Text style={styles.errorSecondaryText}>Tomar otra foto</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  if (IS_MOBILE_WEB) {
+    return (
+      <View style={styles.cameraRoot}>
+        <View style={[styles.topBar, { paddingTop: Math.max(16, insets.top + 10) }]}>
+          <View style={[styles.modeSwitch, webGlass]}>
+            <Pressable
+              style={[styles.modeBtn, flow.mode === 'outfit' && styles.modeBtnActive]}
+              onPress={() => flow.setMode('outfit')}
+            >
+              <Text style={[styles.modeText, flow.mode === 'outfit' && styles.modeTextActive]}>
+                Outfit completo
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.modeBtn, flow.mode === 'single' && styles.modeBtnActive]}
+              onPress={() => flow.setMode('single')}
+            >
+              <Text style={[styles.modeText, flow.mode === 'single' && styles.modeTextActive]}>
+                1 Prenda
+              </Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            style={[styles.closeBtn, webGlass]}
+            onPress={() => {
+              flow.cameraRef.current?.stopCamera();
+              router.back();
+            }}
+            accessibilityLabel="Cerrar cámara"
+          >
+            <Ionicons name="close" size={20} color="#FAF8F5" />
+          </Pressable>
+        </View>
+
+        {flow.mode === 'single' && (
+          <View style={styles.slotStripWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.slotStrip}
+            >
+              {SLOT_CHIPS.map((s) => {
+                const active = flow.selectedSlot === s.key;
+                return (
+                  <Pressable
+                    key={s.key}
+                    style={[styles.slotChip, webGlass, active && styles.slotChipActive]}
+                    onPress={() => flow.setSelectedSlot(s.key)}
+                  >
+                    <Text style={[styles.slotChipText, active && styles.slotChipTextActive]}>
+                      {s.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
+        <MobileCaptureStudio
+          variant={flow.mode}
+          facingMode={flow.facingMode}
+          onOpenCamera={() => void flow.handleShutter()}
+          onPickGallery={() => void flow.handlePickGallery()}
+          onSelectFacing={(f) => {
+            if (f !== flow.facingMode) void flow.handleFlipCamera();
+          }}
+          showPrivacyNote
+        />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.cameraRoot}>
       <CameraViewfinder
@@ -106,13 +242,6 @@ export default function UploadScreen() {
         facingMode={flow.facingMode}
         isLive={flow.cameraLive}
         capturedUri={flow.photoUri}
-        guideLabel={
-          IS_MOBILE_WEB
-            ? flow.mode === 'outfit'
-              ? 'Toca el botón para abrir tu cámara (look completo)'
-              : 'Toca el botón para abrir tu cámara (1 prenda)'
-            : undefined
-        }
       />
 
       <View style={styles.scrimTop} pointerEvents="none">
@@ -225,9 +354,7 @@ export default function UploadScreen() {
           >
             <Ionicons name="camera-reverse-outline" size={21} color="#FAF8F5" />
           </Pressable>
-          <Text style={styles.sideLabel}>
-            {IS_MOBILE_WEB ? (flow.facingMode === 'user' ? 'Frontal' : 'Trasera') : 'Voltear'}
-          </Text>
+          <Text style={styles.sideLabel}>Voltear</Text>
         </View>
       </View>
 
@@ -373,4 +500,83 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   procScroll: { flexGrow: 1, paddingHorizontal: 22, paddingBottom: 20 },
+  errorBody: {
+    flex: 1,
+    paddingHorizontal: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorIconCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: 'rgba(201, 138, 126, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(201, 138, 126, 0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+  errorHeading: {
+    fontFamily: fonts.editorial,
+    fontSize: 23,
+    lineHeight: 29,
+    color: colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  errorMessage: {
+    fontFamily: fonts.ui,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    maxWidth: 300,
+    marginBottom: 16,
+  },
+  errorPrivacyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 26,
+  },
+  errorPrivacyText: {
+    fontFamily: fonts.uiMedium,
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  errorActions: {
+    width: '100%',
+    maxWidth: 320,
+    gap: 10,
+  },
+  errorPrimaryBtn: {
+    width: '100%',
+    minHeight: 52,
+    borderRadius: radii.pill,
+    backgroundColor: colors.textPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorPrimaryText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 14.5,
+    color: colors.surfacePure,
+  },
+  errorSecondaryBtn: {
+    width: '100%',
+    minHeight: 48,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfacePure,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorSecondaryText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 14,
+    color: colors.textPrimary,
+  },
+  errorPressed: { opacity: 0.86 },
 });
