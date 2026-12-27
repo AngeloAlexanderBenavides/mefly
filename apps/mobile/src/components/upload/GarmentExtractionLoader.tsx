@@ -44,13 +44,13 @@ export function PhotoScanOverlay({
           toValue: 1,
           duration: 1300,
           easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(sweepAnim, {
           toValue: 0,
           duration: 1300,
           easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ])
     );
@@ -60,13 +60,13 @@ export function PhotoScanOverlay({
           toValue: 1,
           duration: 650,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(dotAnim, {
           toValue: 0,
           duration: 650,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ])
     );
@@ -328,7 +328,7 @@ export function GarmentExtractionLoader({
         toValue: 1,
         duration: 1500,
         easing: Easing.inOut(Easing.ease),
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
       })
     );
     const dotLoop = Animated.loop(
@@ -337,13 +337,13 @@ export function GarmentExtractionLoader({
           toValue: 1,
           duration: 750,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(dotPulseAnim, {
           toValue: 0.55,
           duration: 750,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ])
     );

@@ -104,6 +104,16 @@ export function FloatingCapsuleNav({ state, navigation }: FloatingCapsuleNavProp
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
+  const blurActiveWeb = () => {
+    if (
+      Platform.OS === 'web' &&
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
+  };
+
   const webBlurStyle =
     Platform.OS === 'web'
       ? ({
@@ -138,7 +148,10 @@ export function FloatingCapsuleNav({ state, navigation }: FloatingCapsuleNavProp
                   styles.fab,
                   pressed && styles.fabPressed,
                 ]}
-                onPress={() => router.push('/upload')}
+                onPress={() => {
+                  blurActiveWeb();
+                  router.push('/upload');
+                }}
                 accessibilityLabel="Agregar prenda"
                 accessibilityRole="button"
               >
@@ -163,7 +176,10 @@ export function FloatingCapsuleNav({ state, navigation }: FloatingCapsuleNavProp
           <Pressable
             key={item.name}
             style={({ pressed }) => [styles.slot, styles.navItem, pressed && styles.navPressed]}
-            onPress={() => navigation.navigate(item.name)}
+            onPress={() => {
+              blurActiveWeb();
+              navigation.navigate(item.name);
+            }}
             accessibilityLabel={item.label}
             accessibilityState={{ selected: focused }}
             accessibilityRole="tab"

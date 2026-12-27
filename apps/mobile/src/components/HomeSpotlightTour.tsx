@@ -186,19 +186,26 @@ export function HomeSpotlightTour({
 
   useEffect(() => {
     if (!visible) return;
+    if (
+      Platform.OS === 'web' &&
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
     const haloLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(haloAnim, {
           toValue: 1,
           duration: 900,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(haloAnim, {
           toValue: 0,
           duration: 900,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ])
     );

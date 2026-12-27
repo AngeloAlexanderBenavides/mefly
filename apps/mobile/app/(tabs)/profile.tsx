@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -82,7 +82,18 @@ export default function ProfileScreen() {
     router.push('/(tabs)');
   };
 
+  const blurActiveWeb = () => {
+    if (
+      Platform.OS === 'web' &&
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement
+    ) {
+      document.activeElement.blur();
+    }
+  };
+
   const handleOpenGuide = async () => {
+    blurActiveWeb();
     await writeHomeTourState({ status: 'replay', step: 0 });
     router.navigate('/(tabs)');
   };

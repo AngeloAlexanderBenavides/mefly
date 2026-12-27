@@ -215,7 +215,7 @@ export default function UploadScreen() {
     Animated.timing(flashAnim, {
       toValue: 0,
       duration: 210,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
     }).start();
   };
 
