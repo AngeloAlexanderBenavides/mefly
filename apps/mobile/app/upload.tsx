@@ -1,17 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
+  ViewStyle,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  CameraViewfinder,
+  CameraViewfinderHandle,
+} from '../src/components/upload/CameraViewfinder';
+import { ExtractedGarmentsView } from '../src/components/upload/ExtractedGarmentsView';
 import {
   GarmentExtractionLoader,
   PhotoScanOverlay,
@@ -22,9 +29,9 @@ import {
   ExtractionProgressEvent,
 } from '../src/lib/api';
 import { colors, fonts, radii } from '../src/theme/tokens';
-import { GarmentSlot, PhotoCandidate } from '../src/types/models';
+import type { GarmentSlot, PhotoCandidate } from '../src/types/models';
 
-const SLOT_CHIPS: Array<{ key: GarmentSlot; label: string }> = [
+const SLOT_CHIPS: ReadonlyArray<{ key: GarmentSlot; label: string }> = [
   { key: 'torso', label: 'Top' },
   { key: 'outer', label: 'Abrigo' },
   { key: 'legs', label: 'Inferior' },
@@ -33,71 +40,88 @@ const SLOT_CHIPS: Array<{ key: GarmentSlot; label: string }> = [
   { key: 'bag', label: 'Bolso' },
 ];
 
+type UploadStage = 'camera' | 'processing' | 'results';
+
 export default function UploadScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { addGarmentsFromPhoto, showMessage } = useApp();
 
-  const [mode, setMode] = useState<'single' | 'outfit'>('outfit');
-  const [selectedSlot, setSelectedSlot] = useState<GarmentSlot>('torso');
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [progressEvent, setProgressEvent] = useState<ExtractionProgressEvent | null>(null);
+  const cameraRef = useRef<CameraViewfinderHandle | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [candidates, setCandidates] = useState<PhotoCandidate[]>([]);
-  const [provider, setProvider] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const flashAnim = useRef(new Animated.Value(0)).current;
+  const wasLiveRef = useRef(false);
 
+  const [stage, setStage] = useState<UploadStage>('camera');
+  const [mode, setMode] = useState<'outfit' | 'single'>('outfit');
+  const [selectedSlot, setSelectedSlot] = useState<GarmentSlot>('torso');
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [cameraLive, setCameraLive] = useState(false);
+  const [showPermissionOverlay, setShowPermissionOverlay] = useState(true);
+  const [permissionDenied, setPermissionDenied] = useState(false);
+
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [progressEvent, setProgressEvent] = useState<ExtractionProgressEvent | null>(null);
+  const [candidates, setCandidates] = useState<PhotoCandidate[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Stop camera tracks & abort pending analysis on unmount
   useEffect(() => {
     return () => {
+      cameraRef.current?.stopCamera();
       abortRef.current?.abort();
     };
   }, []);
 
-  const pickImage = async (useCamera: boolean) => {
-    try {
-      const perm = useCamera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!perm.granted) {
-        showMessage('Necesitamos permiso para acceder a tus fotos');
-        return;
+  // Auto-open live camera instantly if permission is already granted (like Google Translate)
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    let active = true;
+    const checkPermission = async () => {
+      try {
+        if (typeof navigator === 'undefined' || !navigator.permissions?.query) return;
+        const status = await navigator.permissions.query({
+          name: 'camera' as PermissionName,
+        });
+        if (!active) return;
+        if (status.state === 'granted') {
+          const result = await cameraRef.current?.startCamera('environment');
+          if (!active) return;
+          if (result === 'live') {
+            setCameraLive(true);
+            wasLiveRef.current = true;
+            setShowPermissionOverlay(false);
+          }
+        } else if (status.state === 'denied') {
+          setPermissionDenied(true);
+          setShowPermissionOverlay(true);
+        }
+      } catch {
+        // Browsers like Safari may not support permissions.query({ name: 'camera' })
       }
+    };
+    void checkPermission();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-      const result = useCamera
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85 })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
-
-      if (!result.canceled && result.assets[0]?.uri) {
-        setPhotoUri(result.assets[0].uri);
-        setCandidates([]);
-        setProvider(null);
-        setNote(null);
-      }
-    } catch {
-      showMessage('No se pudo abrir la galería/cámara en este dispositivo');
-    }
-  };
-
-  const handleAnalyze = async () => {
-    if (!photoUri) {
-      showMessage('Primero sube o toma una foto');
-      return;
-    }
+  const runExtraction = async (uri: string) => {
+    cameraRef.current?.stopCamera();
+    setCameraLive(false);
+    setPhotoUri(uri);
+    setStage('processing');
+    setProgressEvent({ phase: 'checking_queue' });
+    setCandidates([]);
+    setNote(null);
 
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
-    setAnalyzing(true);
-    setProgressEvent({ phase: 'checking_queue' });
-    setProvider(null);
-    setCandidates([]);
-    setNote(null);
-
     try {
-      const res = await analyzeOutfitPhoto(photoUri, 'garment.jpg', {
+      const res = await analyzeOutfitPhoto(uri, 'garment.jpg', {
         mode,
         slot: selectedSlot,
         signal: controller.signal,
@@ -109,37 +133,151 @@ export default function UploadScreen() {
       });
       if (abortRef.current !== controller) return;
       setCandidates(res.candidates);
-      setProvider(res.provider);
       setNote(res.note);
+      setStage('results');
     } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+      showMessage('No pudimos analizar la foto. Intenta de nuevo.');
+      setStage('camera');
+      setPhotoUri(null);
+      if (wasLiveRef.current && Platform.OS === 'web') {
+        const res = await cameraRef.current?.startCamera(facingMode);
+        if (res === 'live') setCameraLive(true);
       }
-      showMessage('Ocurrió un error al procesar la foto');
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
-        setAnalyzing(false);
         setProgressEvent(null);
       }
     }
   };
 
-  const handleCancelAnalyze = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setAnalyzing(false);
-    setProgressEvent(null);
-    showMessage('Análisis cancelado');
+  const openNativeCameraFallback = async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        setPermissionDenied(true);
+        showMessage('Necesitamos permiso para abrir la cámara');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets[0]?.uri) {
+        setShowPermissionOverlay(false);
+        await runExtraction(result.assets[0].uri);
+      }
+    } catch {
+      showMessage('No se pudo abrir la cámara en este dispositivo');
+    }
   };
 
-  const toggleCandidate = (idx: number) => {
+  const handleRequestCamera = async () => {
+    if (Platform.OS !== 'web') {
+      await openNativeCameraFallback();
+      return;
+    }
+    const result = await cameraRef.current?.startCamera(facingMode);
+    if (result === 'live') {
+      setCameraLive(true);
+      wasLiveRef.current = true;
+      setPermissionDenied(false);
+      setShowPermissionOverlay(false);
+    } else if (result === 'denied') {
+      setPermissionDenied(true);
+      setShowPermissionOverlay(true);
+      showMessage('Activa el permiso de cámara o elige de tu galería');
+    } else {
+      setShowPermissionOverlay(false);
+      showMessage('Cámara en vivo no disponible aquí — usa Galería');
+    }
+  };
+
+  const handlePickGallery = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showMessage('Necesitamos permiso para acceder a tus fotos');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets[0]?.uri) {
+        setShowPermissionOverlay(false);
+        await runExtraction(result.assets[0].uri);
+      }
+    } catch {
+      showMessage('No se pudo abrir la galería en este dispositivo');
+    }
+  };
+
+  const triggerFlash = () => {
+    flashAnim.setValue(0.82);
+    Animated.timing(flashAnim, {
+      toValue: 0,
+      duration: 210,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handleShutter = async () => {
+    if (cameraLive && Platform.OS === 'web') {
+      const frameDataUrl = cameraRef.current?.captureFrame();
+      if (frameDataUrl) {
+        triggerFlash();
+        await runExtraction(frameDataUrl);
+        return;
+      }
+    }
+    await handleRequestCamera();
+  };
+
+  const handleFlipCamera = async () => {
+    const nextFacing = facingMode === 'environment' ? 'user' : 'environment';
+    setFacingMode(nextFacing);
+    if (cameraLive && Platform.OS === 'web') {
+      const res = await cameraRef.current?.startCamera(nextFacing);
+      setCameraLive(res === 'live');
+    }
+  };
+
+  const handleCancelProcessing = async () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setProgressEvent(null);
+    setPhotoUri(null);
+    setStage('camera');
+    showMessage('Análisis cancelado');
+    if (wasLiveRef.current && Platform.OS === 'web') {
+      const res = await cameraRef.current?.startCamera(facingMode);
+      if (res === 'live') setCameraLive(true);
+    }
+  };
+
+  const handleRetake = async () => {
+    setCandidates([]);
+    setNote(null);
+    setPhotoUri(null);
+    setStage('camera');
+    if (wasLiveRef.current && Platform.OS === 'web') {
+      const res = await cameraRef.current?.startCamera(facingMode);
+      if (res === 'live') {
+        setCameraLive(true);
+        setShowPermissionOverlay(false);
+      }
+    }
+  };
+
+  const handleToggleCandidate = (idx: number) => {
     setCandidates((prev) =>
       prev.map((c, i) => (i === idx ? { ...c, selected: c.selected === false } : c))
     );
   };
 
-  const updateCandidateName = (idx: number, nextName: string) => {
+  const handleUpdateCandidateName = (idx: number, nextName: string) => {
     setCandidates((prev) =>
       prev.map((c, i) => (i === idx ? { ...c, name: nextName } : c))
     );
@@ -148,35 +286,97 @@ export default function UploadScreen() {
   const handleSave = async (equipImmediately: boolean) => {
     if (!photoUri || !candidates.some((c) => c.selected !== false)) return;
     setSaving(true);
-    await addGarmentsFromPhoto(photoUri, candidates, { equipImmediately });
-    setSaving(false);
-    router.replace(equipImmediately ? '/(tabs)' : '/(tabs)/closet');
+    try {
+      await addGarmentsFromPhoto(photoUri, candidates, { equipImmediately });
+      router.replace(equipImmediately ? '/(tabs)' : '/(tabs)/closet');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.head}>
-          <Text style={styles.title}>Agregar prendas</Text>
-          <Pressable style={styles.closeBtn} onPress={() => router.back()} accessibilityLabel="Cerrar">
-            <Ionicons name="close" size={20} color={colors.textPrimary} />
+  const webGlass =
+    Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+        } as unknown as ViewStyle)
+      : undefined;
+
+  if (stage === 'results') {
+    return (
+      <ExtractedGarmentsView
+        mode={mode}
+        candidates={candidates}
+        note={note}
+        saving={saving}
+        onToggleCandidate={handleToggleCandidate}
+        onUpdateName={handleUpdateCandidateName}
+        onRetake={() => void handleRetake()}
+        onSave={(equip) => void handleSave(equip)}
+      />
+    );
+  }
+
+  if (stage === 'processing') {
+    return (
+      <View
+        style={[
+          styles.processingRoot,
+          {
+            paddingTop: Math.max(16, insets.top + 10),
+            paddingBottom: Math.max(24, insets.bottom + 14),
+          },
+        ]}
+      >
+        <View style={styles.procHeader}>
+          <Text style={styles.procTitle}>Analizando tu look</Text>
+          <Pressable
+            style={styles.procClose}
+            onPress={() => void handleCancelProcessing()}
+            accessibilityLabel="Cancelar"
+          >
+            <Ionicons name="close" size={18} color={colors.textPrimary} />
           </Pressable>
         </View>
-        <Text style={styles.sub}>
-          {mode === 'outfit'
-            ? 'Sube una sola foto con tu look completo y extraemos cada prenda limpia, sin fondo ni cuerpo.'
-            : 'Sube una foto de una prenda y quitamos el fondo para dejarla lista en tu armario.'}
-        </Text>
 
-        {/* Mode toggle: Outfit completo (default) vs 1 Prenda */}
-        <View style={styles.modeSeg}>
+        <ScrollView contentContainerStyle={styles.procScroll} showsVerticalScrollIndicator={false}>
+          {photoUri ? (
+            <View style={styles.procPreview}>
+              <Image source={{ uri: photoUri }} style={styles.procPreviewImg} resizeMode="contain" />
+              <PhotoScanOverlay progressEvent={progressEvent} />
+            </View>
+          ) : null}
+
+          <GarmentExtractionLoader
+            mode={mode}
+            progressEvent={progressEvent}
+            onCancel={() => void handleCancelProcessing()}
+          />
+        </ScrollView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.cameraRoot}>
+      <CameraViewfinder
+        ref={cameraRef}
+        mode={mode}
+        facingMode={facingMode}
+        isLive={cameraLive}
+        capturedUri={photoUri}
+      />
+
+      {/* Top & bottom soft gradient scrims */}
+      <View style={styles.scrimTop} pointerEvents="none" />
+      <View style={styles.scrimBottom} pointerEvents="none" />
+
+      {/* Floating top controls */}
+      <View style={[styles.topBar, { paddingTop: Math.max(16, insets.top + 10) }]}>
+        <View style={[styles.modeSwitch, webGlass]}>
           <Pressable
             style={[styles.modeBtn, mode === 'outfit' && styles.modeBtnActive]}
-            onPress={() => {
-              setMode('outfit');
-              setCandidates([]);
-              setProvider(null);
-            }}
+            onPress={() => setMode('outfit')}
           >
             <Text style={[styles.modeText, mode === 'outfit' && styles.modeTextActive]}>
               Outfit completo
@@ -184,11 +384,7 @@ export default function UploadScreen() {
           </Pressable>
           <Pressable
             style={[styles.modeBtn, mode === 'single' && styles.modeBtnActive]}
-            onPress={() => {
-              setMode('single');
-              setCandidates([]);
-              setProvider(null);
-            }}
+            onPress={() => setMode('single')}
           >
             <Text style={[styles.modeText, mode === 'single' && styles.modeTextActive]}>
               1 Prenda
@@ -196,7 +392,21 @@ export default function UploadScreen() {
           </Pressable>
         </View>
 
-        {mode === 'single' && (
+        <Pressable
+          style={[styles.closeBtn, webGlass]}
+          onPress={() => {
+            cameraRef.current?.stopCamera();
+            router.back();
+          }}
+          accessibilityLabel="Cerrar cámara"
+        >
+          <Ionicons name="close" size={20} color="#FAF8F5" />
+        </Pressable>
+      </View>
+
+      {/* Single-garment category pills floating lightly */}
+      {mode === 'single' && !showPermissionOverlay && (
+        <View style={styles.slotStripWrap}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -207,11 +417,8 @@ export default function UploadScreen() {
               return (
                 <Pressable
                   key={s.key}
-                  style={[styles.slotChip, active && styles.slotChipActive]}
-                  onPress={() => {
-                    setSelectedSlot(s.key);
-                    setCandidates([]);
-                  }}
+                  style={[styles.slotChip, webGlass, active && styles.slotChipActive]}
+                  onPress={() => setSelectedSlot(s.key)}
                 >
                   <Text style={[styles.slotChipText, active && styles.slotChipTextActive]}>
                     {s.label}
@@ -220,170 +427,352 @@ export default function UploadScreen() {
               );
             })}
           </ScrollView>
-        )}
+        </View>
+      )}
 
-        {/* Real-photo upload area (zero dummy background image) */}
-        {!photoUri ? (
-          <Pressable style={styles.emptyDropzone} onPress={() => pickImage(false)}>
-            <View style={styles.dropIconCircle}>
-              <Ionicons name="camera-outline" size={28} color={colors.accentPrimaryHover} />
-            </View>
-            <Text style={styles.dropTitle}>
-              {mode === 'outfit'
-                ? 'Sube una foto de cuerpo entero'
-                : 'Sube una foto de tu prenda'}
-            </Text>
-            <Text style={styles.dropSub}>
-              {mode === 'outfit'
-                ? 'De una sola foto sacamos tu abrigo, top, pantalón, calzado y bolso listos para tu clóset.'
-                : 'Quitamos el fondo y la dejamos limpia con luz de estudio para tu armario.'}
-            </Text>
+      {/* Spacer pushes native camera controls to bottom */}
+      <View style={{ flex: 1 }} pointerEvents="none" />
+
+      {/* Bottom native camera controls */}
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(26, insets.bottom + 14) }]}>
+        <View style={styles.sideControl}>
+          <Pressable
+            style={({ pressed }) => [styles.sideBtn, webGlass, pressed && styles.sideBtnPressed]}
+            onPress={() => void handlePickGallery()}
+            accessibilityLabel="Elegir foto de galería"
+          >
+            <Ionicons name="images-outline" size={21} color="#FAF8F5" />
           </Pressable>
-        ) : (
-          <View style={styles.preview}>
-            <Image source={{ uri: photoUri }} style={styles.previewImg} resizeMode="contain" />
-            {!analyzing && (
-              <Pressable
-                style={styles.changePill}
-                onPress={() => {
-                  setPhotoUri(null);
-                  setCandidates([]);
-                  setProvider(null);
-                  setNote(null);
-                }}
-              >
-                <Ionicons name="refresh-outline" size={13} color={colors.textPrimary} />
-                <Text style={styles.changePillText}>Cambiar</Text>
-              </Pressable>
-            )}
-            {analyzing && <PhotoScanOverlay progressEvent={progressEvent} />}
+          <Text style={styles.sideLabel}>Galería</Text>
+        </View>
+
+        <Pressable
+          style={({ pressed }) => [styles.shutterRing, pressed && styles.shutterPressed]}
+          onPress={() => void handleShutter()}
+          accessibilityLabel="Tomar foto"
+        >
+          <View style={styles.shutterCore} />
+        </Pressable>
+
+        <View style={styles.sideControl}>
+          <Pressable
+            style={({ pressed }) => [styles.sideBtn, webGlass, pressed && styles.sideBtnPressed]}
+            onPress={() => void handleFlipCamera()}
+            accessibilityLabel="Voltear cámara"
+          >
+            <Ionicons name="camera-reverse-outline" size={21} color="#FAF8F5" />
+          </Pressable>
+          <Text style={styles.sideLabel}>Voltear</Text>
+        </View>
+      </View>
+
+      {/* Elegant Google Translate–style Camera Permission Overlay */}
+      {showPermissionOverlay && (
+        <View style={[styles.permOverlay, webGlass]}>
+          <Pressable
+            style={[styles.permCloseBtn, { top: Math.max(16, insets.top + 10) }]}
+            onPress={() => router.back()}
+            accessibilityLabel="Cerrar"
+          >
+            <Ionicons name="close" size={20} color="#FAF8F5" />
+          </Pressable>
+
+          <View style={styles.permIconCircle}>
+            <Ionicons name="camera-outline" size={28} color={colors.accentPrimary} />
           </View>
-        )}
+          <Text style={styles.permTitle}>Activa tu cámara</Text>
+          <Text style={styles.permDesc}>
+            {permissionDenied
+              ? 'El navegador bloqueó el acceso. Puedes habilitarla en los ajustes del sitio o elegir una foto de tu galería.'
+              : 'Apunta a tu outfit frente al espejo o a una prenda para sumarla directo a tu clóset.'}
+          </Text>
 
-        {analyzing ? (
-          <GarmentExtractionLoader
-            mode={mode}
-            progressEvent={progressEvent}
-            onCancel={handleCancelAnalyze}
-          />
-        ) : (
-          <>
-            <View style={styles.btnRow}>
-              <Pressable style={styles.btnOutline} onPress={() => pickImage(false)}>
-                <Ionicons name="images-outline" size={16} color={colors.textPrimary} />
-                <Text style={styles.btnOutlineText}>Elegir de galería</Text>
-              </Pressable>
-              <Pressable style={styles.btnOutline} onPress={() => pickImage(true)}>
-                <Ionicons name="camera-outline" size={16} color={colors.textPrimary} />
-                <Text style={styles.btnOutlineText}>Tomar foto</Text>
-              </Pressable>
-            </View>
+          <Pressable
+            style={({ pressed }) => [styles.btnAllow, pressed && { opacity: 0.88 }]}
+            onPress={() => void handleRequestCamera()}
+          >
+            <Text style={styles.btnAllowText}>Permitir cámara</Text>
+          </Pressable>
 
-            <View style={styles.privacyPill}>
-              <Ionicons name="lock-closed-outline" size={14} color={colors.textSecondary} />
-              <Text style={styles.privacyText}>
-                Tu foto original no se guarda · solo almacenamos tus prendas recortadas en tu clóset privado.
-              </Text>
-            </View>
+          <Pressable
+            style={styles.btnPermAlt}
+            onPress={() => void handlePickGallery()}
+          >
+            <Text style={styles.btnPermAltText}>O elegir de mi galería</Text>
+          </Pressable>
 
-            {photoUri && (
-              <Pressable
-                style={styles.btnAnalyze}
-                onPress={handleAnalyze}
-              >
-                <Text style={styles.btnAnalyzeText}>
-                  {mode === 'outfit'
-                    ? 'Sacar todas mis prendas'
-                    : 'Limpiar prenda'}
-                </Text>
-              </Pressable>
-            )}
-          </>
-        )}
-
-        {candidates.length > 0 && (
-          <View style={styles.results}>
-            <Text style={styles.overline}>
-              {`${candidates.length} ${candidates.length === 1 ? 'PRENDA LISTA' : 'PRENDAS LISTAS'} PARA TU CLÓSET`}
+          <View style={styles.permPrivacyRow}>
+            <Ionicons name="lock-closed-outline" size={12} color="rgba(250,248,245,0.65)" />
+            <Text style={styles.permPrivacyText}>
+              Tu foto original no se guarda · solo tus recortes
             </Text>
-            {note ? <Text style={styles.note}>{note}</Text> : null}
-
-            {candidates.map((c, idx) => {
-              const checked = c.selected !== false;
-              return (
-                <Pressable
-                  key={`${c.slot}-${idx}`}
-                  style={[styles.itemRow, checked && styles.itemRowOn]}
-                  onPress={() => toggleCandidate(idx)}
-                >
-                  <View style={styles.cutoutThumb}>
-                    {c.cutout_data_url ? (
-                      <Image
-                        source={{ uri: c.cutout_data_url }}
-                        style={styles.cutoutImg}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      <View style={[styles.colorDot, { backgroundColor: c.color_hex }]} />
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <TextInput
-                      value={c.name}
-                      onChangeText={(txt) => updateCandidateName(idx, txt)}
-                      placeholder="Nombre de la prenda"
-                      placeholderTextColor={colors.textSecondary}
-                      style={styles.itemNameInput}
-                    />
-                    <Text style={styles.itemSub}>
-                      {c.category} · {c.color} ·{' '}
-                      {provider === 'gemini+cf_flux2_tryoff'
-                        ? 'Recorte limpio'
-                        : c.cutout_data_url
-                          ? 'Estudio'
-                          : `${Math.round(c.confidence * 100)}%`}
-                    </Text>
-                  </View>
-                  <Ionicons
-                    name={checked ? 'checkbox' : 'square-outline'}
-                    size={22}
-                    color={checked ? colors.accentPrimary : colors.borderStrong}
-                  />
-                </Pressable>
-              );
-            })}
-
-            <View style={styles.saveRow}>
-              <Pressable
-                style={styles.btnSave}
-                onPress={() => handleSave(true)}
-                disabled={saving}
-              >
-                <Text style={styles.btnSaveText}>
-                  {saving ? 'Guardando…' : 'Guardar y colgar en mi Clóset'}
-                </Text>
-              </Pressable>
-            </View>
-            <Pressable
-              style={styles.btnSecondaryLink}
-              onPress={() => handleSave(false)}
-              disabled={saving}
-            >
-              <Text style={styles.btnSecondaryLinkText}>Solo guardar en Mi Armario</Text>
-            </Pressable>
           </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+        </View>
+      )}
+
+      {/* Brief capture flash */}
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.flash, { opacity: flashAnim }]}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgCanvas },
-  scroll: { padding: 20, paddingBottom: 40 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontFamily: fonts.editorial, fontSize: 25, color: colors.textPrimary },
+  cameraRoot: {
+    flex: 1,
+    backgroundColor: '#121214',
+    position: 'relative',
+  },
+  scrimTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 120,
+    backgroundColor: 'rgba(18, 18, 20, 0.45)',
+    zIndex: 2,
+  },
+  scrimBottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 168,
+    backgroundColor: 'rgba(18, 18, 20, 0.56)',
+    zIndex: 2,
+  },
+  topBar: {
+    position: 'relative',
+    zIndex: 10,
+    paddingHorizontal: 18,
+    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  modeSwitch: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(28, 28, 31, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(250, 248, 245, 0.16)',
+    borderRadius: radii.pill,
+    padding: 4,
+    gap: 4,
+  },
+  modeBtn: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+  },
+  modeBtnActive: {
+    backgroundColor: '#FAF8F5',
+  },
+  modeText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 12.5,
+    color: 'rgba(250, 248, 245, 0.76)',
+  },
+  modeTextActive: {
+    color: '#18181A',
+  },
   closeBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(250, 248, 245, 0.18)',
+    backgroundColor: 'rgba(28, 28, 31, 0.68)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slotStripWrap: {
+    position: 'relative',
+    zIndex: 10,
+    paddingTop: 2,
+  },
+  slotStrip: {
+    paddingHorizontal: 18,
+    gap: 7,
+  },
+  slotChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(28, 28, 31, 0.62)',
+    borderWidth: 1,
+    borderColor: 'rgba(250, 248, 245, 0.2)',
+  },
+  slotChipActive: {
+    backgroundColor: colors.accentPrimary,
+    borderColor: colors.accentPrimary,
+  },
+  slotChipText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 12,
+    color: 'rgba(250, 248, 245, 0.86)',
+  },
+  slotChipTextActive: {
+    color: '#FFFFFF',
+  },
+  bottomBar: {
+    position: 'relative',
+    zIndex: 10,
+    paddingHorizontal: 28,
+    paddingTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sideControl: {
+    width: 60,
+    alignItems: 'center',
+  },
+  sideBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(250, 248, 245, 0.22)',
+    backgroundColor: 'rgba(28, 28, 31, 0.68)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sideBtnPressed: {
+    transform: [{ scale: 0.94 }],
+    borderColor: colors.accentPrimary,
+  },
+  sideLabel: {
+    fontFamily: fonts.uiMedium,
+    fontSize: 10.5,
+    color: 'rgba(250, 248, 245, 0.8)',
+    marginTop: 6,
+  },
+  shutterRing: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    borderWidth: 3,
+    borderColor: '#FAF8F5',
+    padding: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shutterCore: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 32,
+    backgroundColor: '#FAF8F5',
+  },
+  shutterPressed: {
+    transform: [{ scale: 0.92 }],
+  },
+  permOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 25,
+    backgroundColor: 'rgba(18, 18, 20, 0.84)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  permCloseBtn: {
+    position: 'absolute',
+    right: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(250, 248, 245, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  permIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(201, 138, 126, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(201, 138, 126, 0.48)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+  permTitle: {
+    fontFamily: fonts.editorial,
+    fontSize: 26,
+    color: '#FAF8F5',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  permDesc: {
+    fontFamily: fonts.ui,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: 'rgba(250, 248, 245, 0.78)',
+    textAlign: 'center',
+    maxWidth: 280,
+    marginBottom: 24,
+  },
+  btnAllow: {
+    minHeight: 50,
+    paddingHorizontal: 28,
+    borderRadius: radii.pill,
+    backgroundColor: '#FAF8F5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  btnAllowText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 14.5,
+    color: '#18181A',
+  },
+  btnPermAlt: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  btnPermAltText: {
+    fontFamily: fonts.uiMedium,
+    fontSize: 13,
+    color: 'rgba(250, 248, 245, 0.8)',
+    textDecorationLine: 'underline',
+  },
+  permPrivacyRow: {
+    position: 'absolute',
+    bottom: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  permPrivacyText: {
+    fontFamily: fonts.ui,
+    fontSize: 11,
+    color: 'rgba(250, 248, 245, 0.65)',
+  },
+  flash: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#FAF8F5',
+    zIndex: 40,
+  },
+
+  processingRoot: {
+    flex: 1,
+    backgroundColor: colors.bgCanvas,
+  },
+  procHeader: {
+    paddingHorizontal: 20,
+    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  procTitle: {
+    fontFamily: fonts.editorial,
+    fontSize: 23,
+    color: colors.textPrimary,
+  },
+  procClose: {
     width: 36,
     height: 36,
     borderRadius: 18,
@@ -391,240 +780,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sub: {
-    fontFamily: fonts.ui,
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginTop: 6,
-    lineHeight: 19,
+  procScroll: {
+    paddingHorizontal: 20,
+    paddingBottom: 32,
   },
-
-  modeSeg: {
-    flexDirection: 'row',
-    backgroundColor: colors.bgSurface,
-    borderRadius: radii.pill,
-    padding: 4,
-    marginTop: 14,
-  },
-  modeBtn: { flex: 1, paddingVertical: 9, borderRadius: radii.pill, alignItems: 'center' },
-  modeBtnActive: { backgroundColor: colors.textPrimary },
-  modeText: { fontFamily: fonts.uiSemiBold, fontSize: 12.5, color: colors.textSecondary },
-  modeTextActive: { color: colors.textInverse },
-
-  slotStrip: { paddingVertical: 10, gap: 7 },
-  slotChip: {
-    paddingHorizontal: 13,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfacePure,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  slotChipActive: { backgroundColor: colors.accentPrimary, borderColor: colors.accentPrimary },
-  slotChipText: { fontFamily: fonts.uiSemiBold, fontSize: 12, color: colors.textSecondary },
-  slotChipTextActive: { color: '#FFFFFF' },
-
-  emptyDropzone: {
-    marginTop: 12,
-    minHeight: 240,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.bgSurface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 26,
-    paddingVertical: 28,
-    gap: 10,
-  },
-  dropIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  dropTitle: {
-    fontFamily: fonts.editorial,
-    fontSize: 21,
-    color: colors.textPrimary,
-    textAlign: 'center',
-  },
-  dropSub: {
-    fontFamily: fonts.ui,
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 19,
-  },
-
-  preview: {
-    height: 300,
-    borderRadius: 22,
+  procPreview: {
+    height: 290,
+    borderRadius: 24,
     overflow: 'hidden',
-    backgroundColor: colors.bgSurface,
+    backgroundColor: '#1F1B18',
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    marginTop: 12,
     position: 'relative',
   },
-  previewImg: { width: '100%', height: '100%' },
-  changePill: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  changePillText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 11.5,
-    color: colors.textPrimary,
-  },
-  scanOverlay: {
-    position: 'absolute',
-    inset: 0,
-    backgroundColor: 'rgba(24, 24, 26, 0.56)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    gap: 10,
-  },
-  scanText: {
-    color: '#FFFFFF',
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 13,
-    textAlign: 'center',
-  },
-
-  btnRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  privacyPill: {
-    marginTop: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    backgroundColor: colors.bgSurface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.md,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  privacyText: {
-    flex: 1,
-    fontFamily: fonts.uiMedium,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: colors.textSecondary,
-  },
-  btnOutline: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surfacePure,
-    borderRadius: radii.pill,
-    paddingVertical: 12,
-  },
-  btnOutlineText: { fontFamily: fonts.uiSemiBold, fontSize: 12.5, color: colors.textPrimary },
-
-  btnAnalyze: {
-    marginTop: 10,
-    backgroundColor: colors.accentPrimary,
-    borderRadius: radii.pill,
-    paddingVertical: 14,
-    alignItems: 'center',
-    shadowColor: '#C98A7E',
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  btnAnalyzeText: { fontFamily: fonts.uiBold, fontSize: 14, color: colors.surfacePure },
-
-  results: { marginTop: 18 },
-  overline: {
-    fontFamily: fonts.uiBold,
-    fontSize: 10.5,
-    letterSpacing: 1.4,
-    color: colors.success,
-    marginBottom: 4,
-  },
-  note: {
-    fontFamily: fonts.ui,
-    fontSize: 11.5,
-    color: colors.textSecondary,
-    marginBottom: 10,
-    lineHeight: 16,
-  },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.surfacePure,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: 14,
-    padding: 10,
-    marginBottom: 8,
-  },
-  itemRowOn: { borderColor: colors.accentPrimary },
-  cutoutThumb: {
-    width: 54,
-    height: 54,
-    borderRadius: 12,
-    backgroundColor: colors.bgSurface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  cutoutImg: { width: '92%', height: '92%' },
-  colorDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  itemNameInput: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 13.5,
-    color: colors.textPrimary,
-    paddingVertical: 1,
-    paddingHorizontal: 0,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(216, 204, 188, 0.7)',
-    marginBottom: 2,
-  },
-  itemSub: { fontFamily: fonts.ui, fontSize: 11.5, color: colors.textSecondary },
-  saveRow: { marginTop: 10 },
-  btnSave: {
-    backgroundColor: colors.textPrimary,
-    borderRadius: radii.pill,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  btnSaveText: { fontFamily: fonts.uiSemiBold, fontSize: 13.5, color: colors.textInverse },
-  btnSecondaryLink: { alignItems: 'center', paddingVertical: 10, marginTop: 2 },
-  btnSecondaryLinkText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 12.5,
-    color: colors.accentPrimaryHover,
+  procPreviewImg: {
+    width: '100%',
+    height: '100%',
   },
 });
