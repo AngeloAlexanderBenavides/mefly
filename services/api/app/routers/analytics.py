@@ -8,11 +8,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.config import settings
+from app.services.supabase_client import is_supabase_configured, rest_insert
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 activity_router = APIRouter(prefix="/activity", tags=["activity"])
@@ -83,28 +82,6 @@ def _read_profiles() -> dict[str, dict[str, Any]]:
         return {}
 
 
-async def _forward_to_supabase(table: str, payload: dict[str, Any], upsert: bool = False) -> None:
-    if not settings.supabase_url or not settings.supabase_service_role_key:
-        return
-    base = settings.supabase_url.rstrip("/")
-    url = f"{base}/rest/v1/{table}"
-    headers = {
-        "apikey": settings.supabase_service_role_key,
-        "Authorization": f"Bearer {settings.supabase_service_role_key}",
-        "Content-Type": "application/json",
-    }
-    if upsert:
-        headers["Prefer"] = "resolution=merge-duplicates,return=minimal"
-    else:
-        headers["Prefer"] = "return=minimal"
-    try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
-            await client.post(url, headers=headers, json=payload)
-    except Exception:
-        # Telemetry forwarding must never fail the user request
-        pass
-
-
 @router.post("/event")
 async def record_event(event: AnalyticsEventIn) -> dict[str, Any]:
     record = {
@@ -118,7 +95,7 @@ async def record_event(event: AnalyticsEventIn) -> dict[str, Any]:
     with EVENTS_FILE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    await _forward_to_supabase(
+    await rest_insert(
         "analytics_events",
         {
             "anon_id": record["anon_id"],
@@ -155,7 +132,7 @@ async def upsert_onboarding_profile(profile: OnboardingProfileIn) -> dict[str, A
     profiles[anon_id] = record
     PROFILES_FILE.write_text(json.dumps(profiles, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    await _forward_to_supabase("onboarding_responses", record, upsert=True)
+    await rest_insert("onboarding_responses", record, upsert=True)
     return {"ok": True}
 
 
@@ -211,7 +188,7 @@ async def analytics_summary() -> dict[str, Any]:
         "by_occupation": dict(by_occupation.most_common()),
         "by_referral": dict(by_referral.most_common()),
         "by_context_tag": dict(by_context_tag.most_common()),
-        "supabase_forwarding": bool(settings.supabase_url and settings.supabase_service_role_key),
+        "supabase_forwarding": is_supabase_configured(),
     }
 
 

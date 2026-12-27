@@ -6,45 +6,33 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, HTTPException
 
-from app.config import settings
+from app.services.supabase_client import (
+    is_supabase_configured,
+    rest_select,
+    storage_sign_batch,
+)
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
 
 
-def _headers() -> dict[str, str]:
-    return {
-        "apikey": settings.supabase_service_role_key,
-        "Authorization": f"Bearer {settings.supabase_service_role_key}",
-        "Content-Type": "application/json",
-    }
-
-
 @router.get("/public/{slug}")
 async def get_public_profile(slug: str) -> dict[str, Any]:
     clean_slug = slug.strip().lower()
-    if not SLUG_RE.match(clean_slug):
+    if not SLUG_RE.match(clean_slug) or not is_supabase_configured():
         raise HTTPException(status_code=404, detail="Perfil no encontrado")
-    if not settings.supabase_url or not settings.supabase_service_role_key:
-        raise HTTPException(status_code=404, detail="Perfil no encontrado")
-
-    base = settings.supabase_url.rstrip("/")
-    headers = _headers()
 
     async with httpx.AsyncClient(timeout=8.0) as client:
-        prof_resp = await client.get(
-            f"{base}/rest/v1/profiles",
-            headers=headers,
-            params={
+        rows = await rest_select(
+            client,
+            "profiles",
+            {
                 "select": "id,display_name,first_name,public_slug,archetype,occupation,city_name,country,is_public_profile,avatar_path",
                 "public_slug": f"ilike.{clean_slug}",
                 "limit": "1",
             },
         )
-        if prof_resp.status_code != 200:
-            raise HTTPException(status_code=404, detail="Perfil no encontrado")
-        rows = prof_resp.json()
         if not rows:
             raise HTTPException(status_code=404, detail="Perfil no encontrado")
         prof = rows[0]
@@ -59,40 +47,37 @@ async def get_public_profile(slug: str) -> dict[str, Any]:
 
         user_id = prof["id"]
 
-        g_resp = await client.get(
-            f"{base}/rest/v1/garments",
-            headers=headers,
-            params={
+        garments = await rest_select(
+            client,
+            "garments",
+            {
                 "select": "id,name,category,slot,color,color_hex,svg_key,storage_path",
                 "user_id": f"eq.{user_id}",
                 "is_active": "eq.true",
                 "order": "created_at.desc",
             },
         )
-        garments = g_resp.json() if g_resp.status_code == 200 else []
         g_by_id = {g["id"]: g for g in garments if isinstance(g, dict) and g.get("id")}
 
-        o_resp = await client.get(
-            f"{base}/rest/v1/outfits",
-            headers=headers,
-            params={
+        outfits_raw = await rest_select(
+            client,
+            "outfits",
+            {
                 "select": "id,title,style_label,created_at,outfit_garments(garment_id)",
                 "user_id": f"eq.{user_id}",
                 "order": "created_at.desc",
                 "limit": "6",
             },
         )
-        outfits_raw = o_resp.json() if o_resp.status_code == 200 else []
 
-        w_resp = await client.get(
-            f"{base}/rest/v1/wear_logs",
-            headers=headers,
-            params={
+        wear_rows = await rest_select(
+            client,
+            "wear_logs",
+            {
                 "select": "worn_on",
                 "user_id": f"eq.{user_id}",
             },
         )
-        wear_rows = w_resp.json() if w_resp.status_code == 200 else []
 
         # Collect unique storage paths to batch-sign (avatar + garment cutouts in showcased outfits)
         paths_to_sign: list[str] = []
@@ -121,21 +106,7 @@ async def get_public_profile(slug: str) -> dict[str, Any]:
                     paths_to_sign.append(sp)
                     seen_paths.add(sp)
 
-        signed_map: dict[str, str] = {}
-        if paths_to_sign:
-            sign_resp = await client.post(
-                f"{base}/storage/v1/object/sign/wardrobe",
-                headers=headers,
-                json={"expiresIn": 900, "paths": paths_to_sign},
-            )
-            if sign_resp.status_code == 200:
-                sign_data = sign_resp.json()
-                if isinstance(sign_data, list):
-                    for entry in sign_data:
-                        p = entry.get("path")
-                        su = entry.get("signedURL")
-                        if p and su:
-                            signed_map[p] = f"{base}/storage/v1{su}"
+        signed_map = await storage_sign_batch(client, "wardrobe", paths_to_sign, expires_in=900)
 
         def map_item(g: dict[str, Any]) -> dict[str, Any]:
             sp = g.get("storage_path")

@@ -1,22 +1,20 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 from abc import ABC, abstractmethod
-from collections import deque
 from io import BytesIO
 from typing import Any
 
 import httpx
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+from PIL import Image, ImageOps
 
 from app.config import settings
 from app.services.ai_tryoff import (
     AIProviderBusyError,
     detect_garments_gemini,
     extract_garment_flux2_tryoff,
-    prepare_reference_jpeg,
 )
+from app.services.image_cutout import cutout_garment_data_url, prepare_reference_jpeg
 
 
 NAMED_COLORS: list[tuple[str, str, tuple[int, int, int]]] = [
@@ -42,10 +40,6 @@ SLOT_META: dict[str, tuple[str, str, str, int]] = {
     "shoes": ("Calzado", "Calzado", "sneakers_white", 2),
     "bag": ("Bolso", "Accesorios", "bag_shoulder", 1),
 }
-
-
-def _color_dist(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
-    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
 
 
 def _closest_color_name(rgb: tuple[int, int, int]) -> tuple[str, str]:
@@ -74,115 +68,6 @@ def _zone_dominant_color(img: Image.Image, top_frac: float, bottom_frac: float, 
     g = sum(p[1] for p in pixels) // len(pixels)
     b = sum(p[2] for p in pixels) // len(pixels)
     return _closest_color_name((r, g, b))
-
-
-def _encode_png_data_url(im: Image.Image) -> str:
-    buf = BytesIO()
-    im.save(buf, format="PNG", optimize=True)
-    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-    return f"data:image/png;base64,{b64}"
-
-
-def _enhance_studio_lighting(img: Image.Image) -> Image.Image:
-    """Gently balance exposure, color, and sharpness of home photos for cohesive closet hangers."""
-    out = ImageOps.autocontrast(img.convert("RGB"), cutoff=1)
-    out = ImageEnhance.Brightness(out).enhance(1.03)
-    out = ImageEnhance.Color(out).enhance(1.04)
-    out = ImageEnhance.Sharpness(out).enhance(1.12)
-    return out
-
-
-def cutout_garment_data_url(crop_img: Image.Image, max_dim: int = 420) -> str:
-    """Create a transparent PNG cutout via edge-connected background removal.
-
-    If the photo background is too complex (>90% pixels removed), falls back to a
-    clean soft-rounded card crop so the user's real garment never disappears.
-    """
-    im = _enhance_studio_lighting(crop_img)
-    im.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-    w, h = im.size
-    if w < 10 or h < 10:
-        return _encode_png_data_url(im.convert("RGBA"))
-
-    px = im.load()
-    inset = max(1, min(4, w // 12, h // 12))
-    corners = [
-        px[inset, inset],
-        px[w - 1 - inset, inset],
-        px[inset, h - 1 - inset],
-        px[w - 1 - inset, h - 1 - inset],
-    ]
-    bg_avg = tuple(sum(c[i] for c in corners) // 4 for i in range(3))
-
-    tol = 28.0
-    visited = bytearray(w * h)
-    q: deque[tuple[int, int]] = deque()
-
-    def push(x: int, y: int) -> None:
-        idx = y * w + x
-        if visited[idx]:
-            return
-        if _color_dist(px[x, y], bg_avg) < tol + 10:
-            visited[idx] = 1
-            q.append((x, y))
-
-    for x in range(w):
-        push(x, 0)
-        push(x, h - 1)
-    for y in range(h):
-        push(0, y)
-        push(w - 1, y)
-
-    while q:
-        x, y = q.popleft()
-        curr = px[x, y]
-        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if 0 <= nx < w and 0 <= ny < h:
-                idx = ny * w + nx
-                if visited[idx]:
-                    continue
-                nc = px[nx, ny]
-                if _color_dist(nc, bg_avg) < tol or (_color_dist(nc, curr) < 8.5 and _color_dist(nc, bg_avg) < tol * 1.6):
-                    visited[idx] = 1
-                    q.append((nx, ny))
-
-    removed = sum(visited)
-    total = w * h
-    if removed > total * 0.90 or removed < total * 0.04:
-        mask = Image.new("L", (w, h), 0)
-        d = ImageDraw.Draw(mask)
-        rad = max(12, min(w, h) // 10)
-        d.rounded_rectangle([2, 2, w - 3, h - 3], radius=rad, fill=255)
-        out = im.convert("RGBA")
-        out.putalpha(mask)
-        return _encode_png_data_url(out)
-
-    alpha = Image.new("L", (w, h), 255)
-    apx = alpha.load()
-    for y in range(h):
-        row = y * w
-        for x in range(w):
-            if visited[row + x]:
-                apx[x, y] = 0
-
-    alpha = alpha.filter(ImageFilter.GaussianBlur(radius=0.8))
-    spx = alpha.load()
-    for y in range(h):
-        for x in range(w):
-            v = spx[x, y]
-            if v < 36:
-                spx[x, y] = 0
-            elif v > 222:
-                spx[x, y] = 255
-
-    out = im.convert("RGBA")
-    out.putalpha(alpha)
-    bbox = out.getbbox()
-    if bbox:
-        pad = 6
-        bbox = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(w, bbox[2] + pad), min(h, bbox[3] + pad))
-        out = out.crop(bbox)
-    return _encode_png_data_url(out)
 
 
 class GarmentExtractor(ABC):
@@ -349,7 +234,7 @@ class HybridAITryOffExtractor(GarmentExtractor):
 
         if tryoff_successes > 0:
             provider = "gemini+cf_flux2_tryoff"
-            note = f"✨ Try-Off IA: {tryoff_successes}/{len(candidates)} prendas extraídas sin fondo ni cuerpo."
+            note = f"Try-Off IA: {tryoff_successes}/{len(candidates)} prendas extraídas sin fondo ni cuerpo."
         else:
             provider = "gemini_crop"
             note = "Prendas detectadas con Gemini Vision. Configura Cloudflare Workers AI para extracción sin cuerpo."
