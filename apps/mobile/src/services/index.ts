@@ -12,6 +12,13 @@ export {
   type LocalSnapshot,
 } from './localStorageService';
 export {
+  markHomeTourDone,
+  readHomeTourState,
+  writeHomeTourState,
+  type HomeTourState,
+  type TourRect,
+} from './tourStorage';
+export {
   loadUserWardrobeFromSupabase,
   mapGarmentRow,
   type HydratedUserWardrobe,

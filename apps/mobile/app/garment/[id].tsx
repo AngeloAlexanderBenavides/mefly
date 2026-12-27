@@ -2,46 +2,29 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Image,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FlatlayCollage } from '../../src/components/FlatlayCollage';
+import {
+  GarmentInfoForm,
+  GarmentLooksList,
+  SEASON_OPTIONS,
+} from '../../src/components/wardrobe';
 import { useApp } from '../../src/context/AppContext';
 import { resolveGarmentLayer } from '../../src/lib/fashionAssets';
+import { IS_WEB } from '../../src/lib/platform';
 import { colors, fonts, radii } from '../../src/theme/tokens';
 import type {
   GarmentCategory,
   GarmentSeason,
   LaundryStatus,
 } from '../../src/types/models';
-
-const CATEGORIES: GarmentCategory[] = [
-  'Tops',
-  'Abrigos',
-  'Inferiores',
-  'Vestidos',
-  'Calzado',
-  'Accesorios',
-];
-
-const SEASON_OPTIONS: Array<{
-  key: GarmentSeason;
-  label: string;
-  warmth: number;
-}> = [
-  { key: 'all', label: 'Todo el año', warmth: 2 },
-  { key: 'warm', label: 'Calor', warmth: 1 },
-  { key: 'mild', label: 'Templado', warmth: 3 },
-  { key: 'cold', label: 'Frío', warmth: 4 },
-];
 
 export default function GarmentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -143,7 +126,7 @@ export default function GarmentDetailScreen() {
       await deleteGarment(garment.id);
       router.back();
     };
-    if (Platform.OS === 'web') {
+    if (IS_WEB) {
       const ok =
         typeof window !== 'undefined'
           ? window.confirm(`¿Eliminar "${garment.name}" de tu armario?`)
@@ -204,7 +187,6 @@ export default function GarmentDetailScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Hero Garment Showcase */}
         <View style={styles.heroCard}>
           <View style={styles.heroBadges}>
             <View />
@@ -247,7 +229,6 @@ export default function GarmentDetailScreen() {
           </View>
         </View>
 
-        {/* Segmented Control */}
         <View style={styles.segmented}>
           <Pressable
             style={[styles.segBtn, tab === 'info' && styles.segBtnActive]}
@@ -268,210 +249,36 @@ export default function GarmentDetailScreen() {
         </View>
 
         {tab === 'info' ? (
-          <View style={styles.formCard}>
-            <View style={styles.field}>
-              <Text style={styles.label}>Nombre</Text>
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder="Ej. Blazer beige oversize"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.input}
-              />
-            </View>
-
-            <View style={styles.field}>
-              <Text style={styles.label}>Categoría</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chipRow}
-              >
-                {CATEGORIES.map((c) => {
-                  const active = category === c;
-                  return (
-                    <Pressable
-                      key={c}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() => setCategory(c)}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {c}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            <View style={styles.field}>
-              <Text style={styles.label}>Estado</Text>
-              <View style={styles.toggleRow}>
-                <Pressable
-                  style={[
-                    styles.togglePill,
-                    laundryStatus === 'clean' && styles.togglePillCleanActive,
-                  ]}
-                  onPress={() => setLaundryStatus('clean')}
-                >
-                  <Ionicons
-                    name="checkmark-circle-outline"
-                    size={15}
-                    color={laundryStatus === 'clean' ? colors.success : colors.textSecondary}
-                  />
-                  <Text
-                    style={[
-                      styles.toggleText,
-                      laundryStatus === 'clean' && styles.toggleTextActive,
-                    ]}
-                  >
-                    Limpia
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={[
-                    styles.togglePill,
-                    laundryStatus === 'laundry' && styles.togglePillLaundryActive,
-                  ]}
-                  onPress={() => setLaundryStatus('laundry')}
-                >
-                  <Ionicons
-                    name="water-outline"
-                    size={15}
-                    color={laundryStatus === 'laundry' ? colors.accentPrimaryHover : colors.textSecondary}
-                  />
-                  <Text
-                    style={[
-                      styles.toggleText,
-                      laundryStatus === 'laundry' && styles.toggleTextLaundryActive,
-                    ]}
-                  >
-                    En lavandería
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-
-            <View style={styles.field}>
-              <Text style={styles.label}>Temporada / Clima</Text>
-              <View style={styles.seasonGrid}>
-                {SEASON_OPTIONS.map((opt) => {
-                  const active = season === opt.key;
-                  return (
-                    <Pressable
-                      key={opt.key}
-                      style={[styles.chip, styles.seasonChip, active && styles.chipActive]}
-                      onPress={() => setSeason(opt.key)}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.field}>
-              <Text style={styles.label}>Color</Text>
-              <View style={styles.colorInputRow}>
-                <View
-                  style={[
-                    styles.colorSwatch,
-                    { backgroundColor: garment.colorHex || '#D8CCBC' },
-                  ]}
-                />
-                <TextInput
-                  value={color}
-                  onChangeText={setColor}
-                  placeholder="Ej. Beige, Negro, Celeste"
-                  placeholderTextColor={colors.textSecondary}
-                  style={[styles.input, { flex: 1 }]}
-                />
-              </View>
-            </View>
-
-            <View style={styles.field}>
-              <Text style={styles.label}>Marca (opcional)</Text>
-              <TextInput
-                value={brand}
-                onChangeText={setBrand}
-                placeholder="Ej. Zara, Mango, Local"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.input}
-              />
-            </View>
-
-            <View style={styles.field}>
-              <Text style={styles.label}>Notas (opcional)</Text>
-              <TextInput
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Ej. Queda genial con tenis blancos o blazer"
-                placeholderTextColor={colors.textSecondary}
-                style={[styles.input, styles.textArea]}
-                multiline
-              />
-            </View>
-
-            <View style={styles.usageRow}>
-              <Ionicons name="repeat-outline" size={14} color={colors.textSecondary} />
-              <Text style={styles.usageStat}>{`${usesLabel} en tus looks`}</Text>
-            </View>
-
-            <Pressable
-              style={[styles.saveBtn, saving && { opacity: 0.7 }]}
-              onPress={() => void handleSave()}
-              disabled={saving}
-            >
-              <Text style={styles.saveBtnText}>
-                {saving ? 'Guardando…' : 'Guardar cambios'}
-              </Text>
-            </Pressable>
-          </View>
+          <GarmentInfoForm
+            garment={garment}
+            name={name}
+            setName={setName}
+            category={category}
+            setCategory={setCategory}
+            laundryStatus={laundryStatus}
+            setLaundryStatus={setLaundryStatus}
+            season={season}
+            setSeason={setSeason}
+            color={color}
+            setColor={setColor}
+            brand={brand}
+            setBrand={setBrand}
+            notes={notes}
+            setNotes={setNotes}
+            usesLabel={usesLabel}
+            saving={saving}
+            onSave={() => void handleSave()}
+          />
         ) : (
-          <View style={styles.looksCard}>
-            {matchingOutfits.length === 0 ? (
-              <View style={styles.emptyLooks}>
-                <Text style={styles.emptyLooksTitle}>Aún no está en ningún look guardado</Text>
-                <Text style={styles.emptyLooksSub}>
-                  Cuelga esta prenda en tu Clóset para combinarla y guardarla como tu look del día.
-                </Text>
-                <Pressable style={styles.primaryBtn} onPress={handleEquipAndGo}>
-                  <Text style={styles.primaryBtnText}>Crear look con esta prenda</Text>
-                </Pressable>
-              </View>
-            ) : (
-              matchingOutfits.map((o) => (
-                <View key={o.id} style={styles.lookRow}>
-                  <View style={styles.lookThumb}>
-                    <FlatlayCollage
-                      itemIds={o.itemIds.slice(0, 3)}
-                      garments={garments}
-                      size={52}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.lookTitle} numberOfLines={1}>
-                      {o.title}
-                    </Text>
-                    <Text style={styles.lookMeta}>
-                      {`${o.styleLabel} · ${o.itemIds.length} ${o.itemIds.length === 1 ? 'prenda' : 'prendas'}`}
-                    </Text>
-                  </View>
-                  <Pressable
-                    style={styles.lookTryBtn}
-                    onPress={() => {
-                      tryOutfitOnAvatar(o.id);
-                      router.push('/(tabs)');
-                    }}
-                  >
-                    <Text style={styles.lookTryText}>Probar look</Text>
-                  </Pressable>
-                </View>
-              ))
-            )}
-          </View>
+          <GarmentLooksList
+            matchingOutfits={matchingOutfits}
+            garments={garments}
+            onEquipAndGo={handleEquipAndGo}
+            onTryOutfit={(outfitId) => {
+              tryOutfitOnAvatar(outfitId);
+              router.push('/(tabs)');
+            }}
+          />
         )}
       </ScrollView>
     </SafeAreaView>
@@ -479,10 +286,7 @@ export default function GarmentDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.bgCanvas,
-  },
+  safe: { flex: 1, backgroundColor: colors.bgCanvas },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -491,15 +295,8 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 10,
   },
-  topTitle: {
-    fontFamily: fonts.editorial,
-    fontSize: 19,
-    color: colors.textPrimary,
-  },
-  topActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
+  topTitle: { fontFamily: fonts.editorial, fontSize: 19, color: colors.textPrimary },
+  topActions: { flexDirection: 'row', gap: 8 },
   iconCircle: {
     width: 38,
     height: 38,
@@ -510,23 +307,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconCircleFav: {
-    backgroundColor: colors.accentSoft,
-    borderColor: colors.accentPrimary,
-  },
-  favGlyph: {
-    fontSize: 17,
-    lineHeight: 19,
-    color: colors.textSecondary,
-  },
-  favGlyphActive: {
-    color: colors.error,
-  },
-  scroll: {
-    paddingHorizontal: 16,
-    paddingBottom: 42,
-    gap: 14,
-  },
+  iconCircleFav: { backgroundColor: colors.accentSoft, borderColor: colors.accentPrimary },
+  scroll: { paddingHorizontal: 16, paddingBottom: 42, gap: 14 },
   heroCard: {
     backgroundColor: colors.bgSurface,
     borderWidth: 1,
@@ -542,19 +324,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 6,
   },
-  originPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  originText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 10.5,
-    color: colors.textSecondary,
-  },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -564,17 +333,9 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.successSoft,
   },
-  statusPillLaundry: {
-    backgroundColor: colors.accentSoft,
-  },
-  statusText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 10.5,
-    color: colors.success,
-  },
-  statusTextLaundry: {
-    color: colors.accentPrimaryHover,
-  },
+  statusPillLaundry: { backgroundColor: colors.accentSoft },
+  statusText: { fontFamily: fonts.uiSemiBold, fontSize: 10.5, color: colors.success },
+  statusTextLaundry: { color: colors.accentPrimaryHover },
   heroImageWrap: {
     width: 196,
     height: 196,
@@ -582,10 +343,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginVertical: 4,
   },
-  heroImage: {
-    width: '100%',
-    height: '100%',
-  },
+  heroImage: { width: '100%', height: '100%' },
   heroName: {
     fontFamily: fonts.editorial,
     fontSize: 24,
@@ -594,18 +352,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 4,
   },
-  heroMeta: {
-    fontFamily: fonts.ui,
-    fontSize: 12.5,
-    color: colors.textSecondary,
-    marginTop: 3,
-  },
-  heroActionRow: {
-    flexDirection: 'row',
-    gap: 8,
-    width: '100%',
-    marginTop: 14,
-  },
+  heroMeta: { fontFamily: fonts.ui, fontSize: 12.5, color: colors.textSecondary, marginTop: 3 },
+  heroActionRow: { flexDirection: 'row', gap: 8, width: '100%', marginTop: 14 },
   primaryBtn: {
     flex: 1.3,
     backgroundColor: colors.textPrimary,
@@ -615,11 +363,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryBtnText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 13,
-    color: colors.surfacePure,
-  },
+  primaryBtnText: { fontFamily: fonts.uiSemiBold, fontSize: 13, color: colors.surfacePure },
   softBtn: {
     flex: 0.9,
     backgroundColor: colors.accentSoft,
@@ -631,11 +375,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  softBtnText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 13,
-    color: colors.textPrimary,
-  },
+  softBtnText: { fontFamily: fonts.uiSemiBold, fontSize: 13, color: colors.textPrimary },
   segmented: {
     flexDirection: 'row',
     padding: 4,
@@ -644,242 +384,11 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderRadius: radii.pill,
   },
-  segBtn: {
-    flex: 1,
-    paddingVertical: 9,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-  },
-  segBtnActive: {
-    backgroundColor: colors.textPrimary,
-  },
-  segText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 12.5,
-    color: colors.textSecondary,
-  },
-  segTextActive: {
-    color: colors.surfacePure,
-  },
-  formCard: {
-    backgroundColor: colors.surfacePure,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: 22,
-    padding: 16,
-    gap: 14,
-  },
-  field: {
-    gap: 6,
-  },
-  label: {
-    fontFamily: fonts.uiBold,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.textSecondary,
-  },
-  input: {
-    backgroundColor: colors.bgCanvas,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: fonts.ui,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  textArea: {
-    minHeight: 74,
-    textAlignVertical: 'top',
-  },
-  chipRow: {
-    gap: 7,
-  },
-  chip: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgCanvas,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  chipActive: {
-    backgroundColor: colors.textPrimary,
-    borderColor: colors.textPrimary,
-  },
-  chipText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  chipTextActive: {
-    color: colors.surfacePure,
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  togglePill: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgCanvas,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  togglePillCleanActive: {
-    backgroundColor: colors.successSoft,
-    borderColor: colors.success,
-  },
-  togglePillLaundryActive: {
-    backgroundColor: colors.accentSoft,
-    borderColor: colors.accentPrimary,
-  },
-  toggleText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 12.5,
-    color: colors.textSecondary,
-  },
-  toggleTextActive: {
-    color: colors.success,
-  },
-  toggleTextLaundryActive: {
-    color: colors.accentPrimaryHover,
-  },
-  seasonGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-  },
-  seasonChip: {
-    minWidth: '46%',
-    flex: 1,
-    alignItems: 'center',
-  },
-  colorInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  colorSwatch: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  usageRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingTop: 2,
-  },
-  usageStat: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  saveBtn: {
-    backgroundColor: colors.accentPrimary,
-    borderRadius: radii.pill,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  saveBtnText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 14,
-    color: colors.surfacePure,
-  },
-  looksCard: {
-    backgroundColor: colors.surfacePure,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: 22,
-    padding: 14,
-    gap: 10,
-  },
-  emptyLooks: {
-    alignItems: 'center',
-    paddingVertical: 18,
-    paddingHorizontal: 10,
-    gap: 10,
-  },
-  emptyLooksTitle: {
-    fontFamily: fonts.editorial,
-    fontSize: 19,
-    color: colors.textPrimary,
-    textAlign: 'center',
-  },
-  emptyLooksSub: {
-    fontFamily: fonts.ui,
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  lookRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 10,
-    borderRadius: 16,
-    backgroundColor: colors.bgCanvas,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  lookThumb: {
-    width: 56,
-    height: 56,
-    borderRadius: 12,
-    backgroundColor: colors.bgSurface,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lookTitle: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 13.5,
-    color: colors.textPrimary,
-  },
-  lookMeta: {
-    fontFamily: fonts.ui,
-    fontSize: 11.5,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  lookTryBtn: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary,
-  },
-  lookTryText: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 11.5,
-    color: colors.surfacePure,
-  },
-  missingBox: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 14,
-  },
-  missingTitle: {
-    fontFamily: fonts.editorial,
-    fontSize: 21,
-    color: colors.textPrimary,
-  },
-  pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
-  },
+  segBtn: { flex: 1, paddingVertical: 9, borderRadius: radii.pill, alignItems: 'center' },
+  segBtnActive: { backgroundColor: colors.textPrimary },
+  segText: { fontFamily: fonts.uiSemiBold, fontSize: 12.5, color: colors.textSecondary },
+  segTextActive: { color: colors.surfacePure },
+  missingBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
+  missingTitle: { fontFamily: fonts.editorial, fontSize: 21, color: colors.textPrimary },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
 });
