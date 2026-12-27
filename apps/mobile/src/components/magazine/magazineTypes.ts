@@ -14,7 +14,11 @@ export type MagazineTemplate =
   | 'atelier'
   | 'scrapbook'
   | 'palette'
-  | 'strip';
+  | 'strip'
+  | 'aura'
+  | 'sport'
+  | 'gala'
+  | 'sunlit';
 
 export interface MagazineLookData {
   title: string;

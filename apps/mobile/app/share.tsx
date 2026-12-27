@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,8 +12,11 @@ import type {
   MagazineTemplate,
 } from '../src/components/magazine/magazineTypes';
 import { useApp } from '../src/context/AppContext';
+import { downloadCardPng, shareCardPng } from '../src/lib/cardExport';
 import { colors, fonts, radii } from '../src/theme/tokens';
 import type { Garment } from '../src/types/models';
+
+const STUDIO_CARD_ID = 'mefly-studio-magazine-card';
 
 const PRESETS = [
   { look: 'Casual Chic', style: 'Diario' },
@@ -31,6 +34,7 @@ export default function ShareCardScreen() {
   const [template, setTemplate] = useState<MagazineTemplate>('catalog');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [exporting, setExporting] = useState<'save' | 'share' | null>(null);
   const [label, setLabel] = useState<{ look: string; style: string }>({
     look: mood,
     style: 'Diario',
@@ -96,13 +100,49 @@ export default function ShareCardScreen() {
     showMessage('Foto cargada en tu portada de revista');
   };
 
-  const handleShare = async () => {
+  const safeSlug = label.look
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const filename = `mefly-${safeSlug || 'look'}-${template}.png`;
+  const shareText = `Mi look de hoy en me Fly: ${label.look} · ${equippedList.length} prendas · ${weather.current.temp_c}°C en ${cityLabel} (${label.style})`;
+
+  const handleSavePng = async () => {
+    if (exporting) return;
+    setExporting('save');
     try {
-      await Share.share({
-        message: `Mi look de hoy en me Fly: ${label.look} · ${equippedList.length} prendas · ${weather.current.temp_c}°C en ${cityLabel} (${label.style})`,
-      });
-    } catch {
-      showMessage('Listo para compartir en Stories');
+      const result = await downloadCardPng(STUDIO_CARD_ID, filename);
+      if (result === 'downloaded') {
+        showMessage('Imagen PNG guardada — lista para tus historias');
+      } else if (result === 'unsupported') {
+        showMessage('Usa Compartir imagen para enviarla');
+      } else {
+        showMessage('No pudimos generar la imagen. Intenta de nuevo.');
+      }
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const handleShare = async () => {
+    if (exporting) return;
+    setExporting('share');
+    try {
+      const result = await shareCardPng(
+        STUDIO_CARD_ID,
+        filename,
+        `me Fly · ${label.look}`,
+        shareText
+      );
+      if (result === 'shared') {
+        showMessage('Imagen compartida');
+      } else if (result === 'downloaded') {
+        showMessage('Imagen descargada — súbela a tus historias');
+      } else if (result === 'error') {
+        showMessage('No pudimos exportar la imagen. Intenta de nuevo.');
+      }
+    } finally {
+      setExporting(null);
     }
   };
 
@@ -129,12 +169,14 @@ export default function ShareCardScreen() {
           />
         </View>
 
-        <MagazineCard
-          template={template}
-          look={magazineLook}
-          photoUri={photoUri}
-          maxWidth={330}
-        />
+        <View nativeID={STUDIO_CARD_ID} collapsable={false} style={styles.captureWrap}>
+          <MagazineCard
+            template={template}
+            look={magazineLook}
+            photoUri={photoUri}
+            maxWidth={330}
+          />
+        </View>
 
         <View style={styles.photoActions}>
           <Pressable style={styles.toolBtn} onPress={() => void pickFromGallery()}>
@@ -162,10 +204,28 @@ export default function ShareCardScreen() {
           })}
         </ScrollView>
 
-        <Pressable style={styles.shareBtn} onPress={handleShare}>
-          <Ionicons name="share-outline" size={18} color={colors.textInverse} />
-          <Text style={styles.shareBtnText}>Compartir en Instagram / WhatsApp</Text>
-        </Pressable>
+        <View style={styles.shareActionsRow}>
+          <Pressable
+            style={[styles.savePngBtn, exporting === 'save' && { opacity: 0.72 }]}
+            disabled={Boolean(exporting)}
+            onPress={() => void handleSavePng()}
+          >
+            <Ionicons name="download-outline" size={17} color={colors.textPrimary} />
+            <Text style={styles.savePngText}>
+              {exporting === 'save' ? 'Generando…' : 'Guardar PNG'}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.shareBtn, exporting === 'share' && { opacity: 0.72 }]}
+            disabled={Boolean(exporting)}
+            onPress={() => void handleShare()}
+          >
+            <Ionicons name="share-outline" size={17} color={colors.textInverse} />
+            <Text style={styles.shareBtnText}>
+              {exporting === 'share' ? 'Generando…' : 'Compartir imagen'}
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
 
       <QuickLookCameraModal
@@ -262,9 +322,36 @@ const styles = StyleSheet.create({
   chipTextActive: {
     color: colors.textPrimary,
   },
-  shareBtn: {
+  captureWrap: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 330,
+  },
+  shareActionsRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  savePngBtn: {
+    flex: 0.92,
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: colors.surfacePure,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.pill,
+    paddingVertical: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savePngText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 13.5,
+    color: colors.textPrimary,
+  },
+  shareBtn: {
+    flex: 1.2,
+    flexDirection: 'row',
+    gap: 7,
     backgroundColor: colors.accentPrimary,
     borderRadius: radii.pill,
     paddingVertical: 15,
@@ -278,7 +365,7 @@ const styles = StyleSheet.create({
   },
   shareBtnText: {
     fontFamily: fonts.uiSemiBold,
-    fontSize: 14,
+    fontSize: 13.5,
     color: colors.surfacePure,
   },
 });

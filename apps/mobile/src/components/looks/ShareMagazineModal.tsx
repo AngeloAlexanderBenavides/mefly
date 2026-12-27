@@ -1,10 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Modal,
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -12,10 +11,13 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { downloadCardPng, shareCardPng } from '../../lib/cardExport';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { MagazineCard } from '../magazine/MagazineCard';
 import { MagazineTemplatePicker } from '../magazine/MagazineTemplatePicker';
 import type { MagazineLookData, MagazineTemplate } from '../magazine/magazineTypes';
+
+const MODAL_CARD_ID = 'mefly-modal-magazine-card';
 
 interface ShareMagazineModalProps {
   visible: boolean;
@@ -41,6 +43,7 @@ export function ShareMagazineModal({
   onNotify,
 }: ShareMagazineModalProps) {
   const insets = useSafeAreaInsets();
+  const [exporting, setExporting] = useState<'save' | 'share' | null>(null);
 
   const webBlur =
     Platform.OS === 'web'
@@ -52,13 +55,49 @@ export function ShareMagazineModal({
 
   if (!visible || !look) return null;
 
-  const handleShare = async () => {
+  const safeSlug = (look.styleLabel || 'look')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const filename = `mefly-${safeSlug || 'look'}-${template}.png`;
+  const shareText = `Mi look en me Fly: ${look.title} (${look.styleLabel}) · ${look.items.length} prendas · ${look.tempC}°C en ${look.cityName}`;
+
+  const handleSave = async () => {
+    if (exporting) return;
+    setExporting('save');
     try {
-      await Share.share({
-        message: `Mi look en revista me Fly: ${look.title} (${look.styleLabel}) · ${look.items.length} prendas · ${look.tempC}°C en ${look.cityName}`,
-      });
-    } catch {
-      onNotify('Listo para compartir en Instagram Stories ✨');
+      const result = await downloadCardPng(MODAL_CARD_ID, filename);
+      if (result === 'downloaded') {
+        onNotify('Imagen guardada — lista para tus historias');
+      } else if (result === 'unsupported') {
+        onNotify('Usa el botón compartir para enviar tu look');
+      } else {
+        onNotify('No pudimos generar la imagen. Intenta de nuevo.');
+      }
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const handleShare = async () => {
+    if (exporting) return;
+    setExporting('share');
+    try {
+      const result = await shareCardPng(
+        MODAL_CARD_ID,
+        filename,
+        `me Fly · ${look.styleLabel}`,
+        shareText
+      );
+      if (result === 'shared') {
+        onNotify('Imagen compartida');
+      } else if (result === 'downloaded') {
+        onNotify('Imagen descargada — súbela a tus historias');
+      } else if (result === 'error') {
+        onNotify('No pudimos exportar la imagen. Intenta de nuevo.');
+      }
+    } finally {
+      setExporting(null);
     }
   };
 
@@ -95,27 +134,43 @@ export function ShareMagazineModal({
               onResetPhoto={onResetPhoto}
             />
 
-            <MagazineCard
-              template={template}
-              look={look}
-              photoUri={photoUri}
-              maxWidth={290}
-            />
+            <View nativeID={MODAL_CARD_ID} collapsable={false} style={styles.captureWrap}>
+              <MagazineCard
+                template={template}
+                look={look}
+                photoUri={photoUri}
+                maxWidth={290}
+              />
+            </View>
           </ScrollView>
 
           <View style={styles.ctaRow}>
             <Pressable
-              style={({ pressed }) => [styles.btnOutline, pressed && styles.pressed]}
-              onPress={() => onNotify('Portada lista en formato 9:16 ✓')}
+              style={({ pressed }) => [
+                styles.btnOutline,
+                (pressed || exporting === 'save') && styles.pressed,
+              ]}
+              disabled={Boolean(exporting)}
+              onPress={() => void handleSave()}
             >
-              <Text style={styles.btnOutlineText}>Guardar Imagen</Text>
+              <Ionicons name="download-outline" size={15} color={colors.textPrimary} />
+              <Text style={styles.btnOutlineText}>
+                {exporting === 'save' ? 'Generando…' : 'Guardar Imagen'}
+              </Text>
             </Pressable>
 
             <Pressable
-              style={({ pressed }) => [styles.btnPrimary, pressed && styles.pressed]}
-              onPress={handleShare}
+              style={({ pressed }) => [
+                styles.btnPrimary,
+                (pressed || exporting === 'share') && styles.pressed,
+              ]}
+              disabled={Boolean(exporting)}
+              onPress={() => void handleShare()}
             >
-              <Text style={styles.btnPrimaryText}>Compartir en Stories ↗</Text>
+              <Ionicons name="share-outline" size={15} color={colors.surfacePure} />
+              <Text style={styles.btnPrimaryText}>
+                {exporting === 'share' ? 'Generando…' : 'Compartir en Stories'}
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -181,13 +236,20 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingBottom: 12,
   },
+  captureWrap: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 290,
+  },
   ctaRow: {
     flexDirection: 'row',
     gap: 8,
     paddingTop: 8,
   },
   btnOutline: {
-    flex: 0.9,
+    flex: 0.95,
+    flexDirection: 'row',
+    gap: 6,
     borderRadius: radii.pill,
     paddingVertical: 13,
     borderWidth: 1,
@@ -203,6 +265,8 @@ const styles = StyleSheet.create({
   },
   btnPrimary: {
     flex: 1.2,
+    flexDirection: 'row',
+    gap: 6,
     borderRadius: radii.pill,
     paddingVertical: 13,
     backgroundColor: colors.accentPrimary,

@@ -13,10 +13,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlatlayCollage } from '../FlatlayCollage';
+import { shareCardPng } from '../../lib/cardExport';
 import { colors, fonts, radii } from '../../theme/tokens';
 import type { Garment, Outfit, Profile } from '../../types/models';
 
 const WEB_ORIGIN = 'https://mefly-two.vercel.app';
+const PROFILE_CARD_ID = 'mefly-profile-share-card';
 
 interface ProfileShareModalProps {
   visible: boolean;
@@ -47,6 +49,7 @@ export function ProfileShareModal({
 }: ProfileShareModalProps) {
   const insets = useSafeAreaInsets();
   const [copied, setCopied] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const firstName =
     (profile.firstName || profile.displayName || '').trim().split(/\s+/)[0] ||
@@ -100,6 +103,29 @@ export function ProfileShareModal({
     }
   };
 
+  const handleShareCardPng = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const fname = `mefly-perfil-${slug || 'estilo'}.png`;
+      const result = await shareCardPng(
+        PROFILE_CARD_ID,
+        fname,
+        `me Fly · ${displayName}`,
+        `Mira mi perfil de estilo en me Fly: ${profileUrl}`
+      );
+      if (result === 'shared') {
+        onNotify('Tarjeta de perfil compartida');
+      } else if (result === 'downloaded') {
+        onNotify('Tarjeta descargada en PNG');
+      } else if (result === 'error') {
+        onNotify('No pudimos generar la imagen. Intenta de nuevo.');
+      }
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <Modal
       visible={visible}
@@ -131,7 +157,11 @@ export function ProfileShareModal({
             </Pressable>
           </View>
 
-          <View style={[styles.editorialCard, webCardGradient]}>
+          <View
+            nativeID={PROFILE_CARD_ID}
+            collapsable={false}
+            style={[styles.editorialCard, webCardGradient]}
+          >
             <View style={{ flex: 1, paddingRight: 12 }}>
               <Text style={styles.cardOverline}>ME FLY · PERFIL</Text>
               <Text style={styles.cardName} numberOfLines={1}>
@@ -211,13 +241,26 @@ export function ProfileShareModal({
             <Pressable
               style={({ pressed }) => [
                 styles.btnPrimary,
-                pressed && { opacity: 0.88 },
+                (pressed || exporting) && { opacity: 0.85 },
               ]}
-              onPress={onOpenStoryStudio}
+              disabled={exporting}
+              onPress={() => void handleShareCardPng()}
             >
-              <Text style={styles.btnPrimaryText}>Compartir tarjeta</Text>
+              <Text style={styles.btnPrimaryText}>
+                {exporting ? 'Generando…' : 'Compartir tarjeta'}
+              </Text>
             </Pressable>
           </View>
+
+          <Pressable
+            style={styles.studioLink}
+            onPress={onOpenStoryStudio}
+            accessibilityRole="button"
+          >
+            <Text style={styles.studioLinkText}>
+              Crear portada 9:16 con tus looks ›
+            </Text>
+          </Pressable>
         </View>
       </View>
     </Modal>
@@ -388,5 +431,15 @@ const styles = StyleSheet.create({
     fontFamily: fonts.uiSemiBold,
     fontSize: 13,
     color: colors.surfacePure,
+  },
+  studioLink: {
+    alignSelf: 'center',
+    paddingTop: 12,
+    paddingBottom: 2,
+  },
+  studioLinkText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 12,
+    color: colors.accentPrimaryHover,
   },
 });

@@ -6,17 +6,21 @@ import type { MagazineTemplate } from './magazineTypes';
 
 const TEMPLATE_OPTIONS: ReadonlyArray<{ key: MagazineTemplate; label: string }> = [
   { key: 'catalog', label: 'Portada' },
+  { key: 'ticket', label: 'Pase' },
+  { key: 'noir', label: 'Noir' },
+  { key: 'palette', label: 'Paleta' },
+  { key: 'aura', label: 'Aura' },
+  { key: 'sport', label: 'Active' },
+  { key: 'gala', label: 'Gala' },
+  { key: 'sunlit', label: 'Solar' },
+  { key: 'split', label: 'Dúo' },
+  { key: 'strip', label: 'Film' },
   { key: 'editorial', label: 'Lateral' },
   { key: 'studio', label: 'Estudio' },
   { key: 'polaroid', label: 'Polaroid' },
   { key: 'minimal', label: 'Vogue' },
-  { key: 'noir', label: 'Noir' },
-  { key: 'split', label: 'Dúo' },
-  { key: 'ticket', label: 'Pase' },
   { key: 'atelier', label: 'Atelier' },
   { key: 'scrapbook', label: 'Diario' },
-  { key: 'palette', label: 'Paleta' },
-  { key: 'strip', label: 'Film' },
 ];
 
 function MiniLayoutGlyph({ template }: { template: MagazineTemplate }) {
@@ -97,13 +101,9 @@ function MiniLayoutGlyph({ template }: { template: MagazineTemplate }) {
   }
   if (template === 'split') {
     return (
-      <View style={[mini.canvas, { flexDirection: 'row', padding: 0, gap: 0, overflow: 'hidden' }]}>
-        <View style={mini.splitLeft} />
-        <View style={mini.splitRight}>
-          <View style={mini.splitPiece} />
-          <View style={mini.splitPiece} />
-          <View style={mini.splitPiece} />
-        </View>
+      <View style={[mini.canvas, { flexDirection: 'column', padding: 0, gap: 0, overflow: 'hidden' }]}>
+        <View style={mini.splitTop} />
+        <View style={mini.splitBottom} />
       </View>
     );
   }
@@ -150,11 +150,40 @@ function MiniLayoutGlyph({ template }: { template: MagazineTemplate }) {
       </View>
     );
   }
+  if (template === 'strip') {
+    return (
+      <View style={[mini.canvas, { backgroundColor: '#141210', padding: 4, justifyContent: 'space-between' }]}>
+        <View style={mini.filmFrame} />
+        <View style={mini.filmDivider} />
+        <View style={mini.filmFrame} />
+      </View>
+    );
+  }
+  if (template === 'aura') {
+    return (
+      <View style={[mini.canvas, { backgroundColor: '#F2D8D0', padding: 5, justifyContent: 'center' }]}>
+        <View style={mini.auraInner} />
+      </View>
+    );
+  }
+  if (template === 'sport') {
+    return (
+      <View style={[mini.canvas, { backgroundColor: '#121513', padding: 4, gap: 3 }]}>
+        <View style={mini.sportStage} />
+        <View style={mini.sportBar} />
+      </View>
+    );
+  }
+  if (template === 'gala') {
+    return (
+      <View style={[mini.canvas, { backgroundColor: '#1E1816', padding: 4 }]}>
+        <View style={mini.galaFrame} />
+      </View>
+    );
+  }
   return (
-    <View style={[mini.canvas, { backgroundColor: '#1C1B1A', padding: 4, justifyContent: 'space-between' }]}>
-      <View style={mini.filmFrame} />
-      <View style={mini.filmFrame} />
-      <View style={mini.filmFrame} />
+    <View style={[mini.canvas, { backgroundColor: '#E5BF9F', padding: 4 }]}>
+      <View style={mini.sunlitWin} />
     </View>
   );
 }
@@ -215,7 +244,7 @@ export function MagazineTemplatePicker({
         <Text style={styles.tileLabel}>Mi foto</Text>
       </View>
 
-      {/* 12 Editorial Mini-Thumbnail Previews */}
+      {/* 16 Editorial Mini-Thumbnail Previews */}
       {TEMPLATE_OPTIONS.map((opt) => {
         const active = template === opt.key;
         return (
@@ -455,22 +484,13 @@ const mini = StyleSheet.create({
     backgroundColor: '#FAF8F5',
     opacity: 0.7,
   },
-  splitLeft: {
-    width: '42%',
-    backgroundColor: '#B87B6F',
-  },
-  splitRight: {
-    flex: 1,
+  splitTop: {
+    flex: 1.5,
     backgroundColor: '#FAF8F5',
-    padding: 3,
-    justifyContent: 'space-evenly',
-    alignItems: 'center',
   },
-  splitPiece: {
-    width: '78%',
-    height: 9,
-    borderRadius: 2,
-    backgroundColor: '#D8CCBC',
+  splitBottom: {
+    flex: 1,
+    backgroundColor: '#B87B6F',
   },
   ticketCard: {
     flex: 1,
@@ -558,7 +578,46 @@ const mini = StyleSheet.create({
   filmFrame: {
     flex: 1,
     backgroundColor: '#FAF8F5',
+    borderRadius: 2,
+    marginHorizontal: 3,
+  },
+  filmDivider: {
+    height: 2,
     borderRadius: 1,
+    backgroundColor: '#D9A06B',
     marginHorizontal: 4,
+    opacity: 0.75,
+  },
+  auraInner: {
+    flex: 1,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.7)',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+  },
+  sportStage: {
+    flex: 1,
+    borderRadius: 3,
+    backgroundColor: '#F5F7F4',
+  },
+  sportBar: {
+    height: 6,
+    borderRadius: 2,
+    backgroundColor: '#B8D8B2',
+  },
+  galaFrame: {
+    flex: 1,
+    borderRadius: 2,
+    borderWidth: 1,
+    borderColor: '#D4AF7A',
+    backgroundColor: '#2B221F',
+  },
+  sunlitWin: {
+    flex: 1,
+    backgroundColor: '#FAF5EE',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 4,
+    borderBottomLeftRadius: 4,
+    borderBottomRightRadius: 16,
   },
 });

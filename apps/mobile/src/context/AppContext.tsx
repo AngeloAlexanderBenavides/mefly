@@ -29,7 +29,7 @@ import {
 } from '../types/models';
 
 const LOCAL_STATE_KEY = 'me_fly_local_state_v1';
-const CURRENT_STARTER_VERSION = 2;
+const CURRENT_STARTER_VERSION = 3;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

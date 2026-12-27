@@ -71,13 +71,13 @@ export const MOOD_OPTIONS = ['Casual Chic', 'Oficina', 'Minimalista', 'Noche'] a
 
 // Solo 3 básicos de ejemplo para mostrar cómo funciona e invitar a subir su propia ropa
 export const STARTER_GARMENTS: Garment[] = [
-  { id: 'st-top-white', name: 'Tank Blanco', category: 'Tops', slot: 'torso', color: 'Blanco', colorHex: '#FFFFFF', svgKey: 'top_white', source: 'starter', warmthLevel: 1, styleTags: ['Casual Chic', 'Minimalista', 'Oficina'], wearCount: 1, isFavorite: true, laundryStatus: 'clean', season: 'all' },
+  { id: 'st-knit-stripe', name: 'Suéter Rayado', category: 'Tops', slot: 'torso', color: 'Crema y Negro', colorHex: '#EDE6D8', svgKey: 'knit_stripe', source: 'starter', warmthLevel: 2, styleTags: ['Casual Chic', 'Minimalista', 'Oficina'], wearCount: 1, isFavorite: true, laundryStatus: 'clean', season: 'all' },
   { id: 'st-pants-beige', name: 'Pantalón Beige', category: 'Inferiores', slot: 'legs', color: 'Beige', colorHex: '#D9C5A7', svgKey: 'pants_beige', source: 'starter', warmthLevel: 2, styleTags: ['Casual Chic', 'Oficina'], wearCount: 1, isFavorite: true, laundryStatus: 'clean', season: 'all' },
   { id: 'st-sneakers-white', name: 'Tenis Blancos', category: 'Calzado', slot: 'shoes', color: 'Blanco', colorHex: '#FFFFFF', svgKey: 'sneakers_white', source: 'starter', warmthLevel: 2, styleTags: ['Casual Chic', 'Minimalista'], wearCount: 1, laundryStatus: 'clean', season: 'all' },
 ];
 
 export const STARTER_OUTFITS: Outfit[] = [
-  { id: 'st-o1', title: 'Básico de ejemplo', styleLabel: 'Casual Chic', kind: 'ootd', isFavorite: true, itemIds: ['st-top-white', 'st-pants-beige', 'st-sneakers-white'] },
+  { id: 'st-o1', title: 'Básico de ejemplo', styleLabel: 'Casual Chic', kind: 'ootd', isFavorite: true, itemIds: ['st-knit-stripe', 'st-pants-beige', 'st-sneakers-white'] },
 ];
 
 export const EMPTY_EQUIPPED: EquippedMap = {
@@ -91,11 +91,11 @@ export const EMPTY_EQUIPPED: EquippedMap = {
 };
 
 export const MOOD_EQUIPPED_KEYS: Record<string, Record<keyof EquippedMap, string | null>> = {
-  'Casual Chic': { torso: 'top_white', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
-  Oficina:       { torso: 'top_white', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
-  Minimalista:   { torso: 'top_white', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
-  Noche:         { torso: 'top_white', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
-  Lluvia:        { torso: 'top_white', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
+  'Casual Chic': { torso: 'knit_stripe', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
+  Oficina:       { torso: 'knit_stripe', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
+  Minimalista:   { torso: 'knit_stripe', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
+  Noche:         { torso: 'knit_stripe', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
+  Lluvia:        { torso: 'knit_stripe', legs: 'pants_beige', dress: null, outer: null, shoes: 'sneakers_white', bag: null, glasses: null },
 };
 
 export function buildDefaultWeather(city: string): WeatherData {

@@ -2,11 +2,14 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { colors } from '../../theme/tokens';
 import type { MagazineLookData, MagazineTemplate } from './magazineTypes';
+import { TemplateActiveRun } from './TemplateActiveRun';
 import { TemplateAtelierArch } from './TemplateAtelierArch';
+import { TemplateAuraGlow } from './TemplateAuraGlow';
 import { TemplateCatalogCover } from './TemplateCatalogCover';
 import { TemplateColorPalette } from './TemplateColorPalette';
 import { TemplateEditorialSide } from './TemplateEditorialSide';
 import { TemplateFilmStrip } from './TemplateFilmStrip';
+import { TemplateGalaVelvet } from './TemplateGalaVelvet';
 import { TemplateMinimalCover } from './TemplateMinimalCover';
 import { TemplateNoirEdition } from './TemplateNoirEdition';
 import { TemplatePolaroidGrid } from './TemplatePolaroidGrid';
@@ -14,6 +17,7 @@ import { TemplateRunwayPass } from './TemplateRunwayPass';
 import { TemplateScrapbook } from './TemplateScrapbook';
 import { TemplateSplitEditorial } from './TemplateSplitEditorial';
 import { TemplateStudioTable } from './TemplateStudioTable';
+import { TemplateSunlitWarm } from './TemplateSunlitWarm';
 
 interface MagazineCardProps {
   template: MagazineTemplate;
@@ -42,6 +46,10 @@ export function MagazineCard({
       {template === 'scrapbook' && <TemplateScrapbook look={look} photoUri={photoUri} />}
       {template === 'palette' && <TemplateColorPalette look={look} photoUri={photoUri} />}
       {template === 'strip' && <TemplateFilmStrip look={look} photoUri={photoUri} />}
+      {template === 'aura' && <TemplateAuraGlow look={look} photoUri={photoUri} />}
+      {template === 'sport' && <TemplateActiveRun look={look} photoUri={photoUri} />}
+      {template === 'gala' && <TemplateGalaVelvet look={look} photoUri={photoUri} />}
+      {template === 'sunlit' && <TemplateSunlitWarm look={look} photoUri={photoUri} />}
     </View>
   );
 }

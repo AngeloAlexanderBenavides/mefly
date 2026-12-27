@@ -21,8 +21,8 @@ export const AVATAR_LOOK_SEQUENCE = [
 ] as const;
 
 export const GARMENT_IMAGES: Record<string, ImageSourcePropType> = {
-  top_white: require('../../assets/fashion/item-top-white.webp'),
-  knit_stripe: require('../../assets/fashion/item-knit-stripe.webp'),
+  top_white: require('../../assets/fashion/layers/knit_stripe.webp'),
+  knit_stripe: require('../../assets/fashion/layers/knit_stripe.webp'),
   blazer_camel: require('../../assets/fashion/item-blazer-camel.webp'),
   pants_beige: require('../../assets/fashion/item-pants-beige.webp'),
   jeans_light: require('../../assets/fashion/item-jeans-light.webp'),
@@ -34,7 +34,7 @@ export const GARMENT_IMAGES: Record<string, ImageSourcePropType> = {
 };
 
 export const GARMENT_LAYERS: Record<string, ImageSourcePropType> = {
-  top_white: require('../../assets/fashion/layers/top_white.webp'),
+  top_white: require('../../assets/fashion/layers/knit_stripe.webp'),
   knit_stripe: require('../../assets/fashion/layers/knit_stripe.webp'),
   blazer_camel: require('../../assets/fashion/layers/blazer_camel.webp'),
   pants_beige: require('../../assets/fashion/layers/pants_beige.webp'),
