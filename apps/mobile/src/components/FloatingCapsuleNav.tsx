@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-na
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { blurActiveWeb, webBackdropBlur } from '../lib/platform';
 import { colors, fonts } from '../theme/tokens';
 
 export interface FloatingCapsuleNavProps {
@@ -104,23 +105,7 @@ export function FloatingCapsuleNav({ state, navigation }: FloatingCapsuleNavProp
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const blurActiveWeb = () => {
-    if (
-      Platform.OS === 'web' &&
-      typeof document !== 'undefined' &&
-      document.activeElement instanceof HTMLElement
-    ) {
-      document.activeElement.blur();
-    }
-  };
-
-  const webBlurStyle =
-    Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(14px)',
-          WebkitBackdropFilter: 'blur(14px)',
-        } as unknown as ViewStyle)
-      : undefined;
+  const webBlurStyle = webBackdropBlur(14);
 
   const webBottomStyle =
     Platform.OS === 'web'

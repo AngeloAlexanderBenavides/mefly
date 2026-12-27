@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveWeatherIonicon } from '../../lib/formatters';
 import { colors, fonts, radii } from '../../theme/tokens';
 
 export interface WeekDayItem {
@@ -27,16 +28,6 @@ interface OotdCalendarHeaderProps {
   onSelectDay: (iso: string) => void;
 }
 
-function resolveWeatherIcon(
-  code?: number | null,
-  rain?: boolean
-): keyof typeof Ionicons.glyphMap {
-  if (rain || (code != null && code >= 51)) return 'rainy-outline';
-  if (code === 0) return 'sunny-outline';
-  if (code != null && code <= 2) return 'partly-sunny-outline';
-  return 'cloudy-outline';
-}
-
 export function OotdCalendarHeader({
   tempC,
   weatherCode,
@@ -56,7 +47,7 @@ export function OotdCalendarHeader({
           <View style={styles.tempRow}>
             <Text style={styles.temp}>{`${tempC}°C`}</Text>
             <Ionicons
-              name={resolveWeatherIcon(weatherCode, rainRisk)}
+              name={resolveWeatherIonicon(weatherCode, rainRisk)}
               size={22}
               color={colors.accentPrimaryHover}
             />

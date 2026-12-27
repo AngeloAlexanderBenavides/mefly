@@ -2,28 +2,29 @@ import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LooksIdeasGrid } from '../../src/components/looks/LooksIdeasGrid';
 import {
+  LooksIdeasGrid,
   LooksSegmentedHeader,
   LooksSubTab,
-} from '../../src/components/looks/LooksSegmentedHeader';
-import {
   OotdCalendarHeader,
+  OotdDayCard,
+  QuickLookCameraModal,
+  ShareMagazineModal,
   WeekDayItem,
-} from '../../src/components/looks/OotdCalendarHeader';
-import { OotdDayCard } from '../../src/components/looks/OotdDayCard';
-import { QuickLookCameraModal } from '../../src/components/looks/QuickLookCameraModal';
-import { ShareMagazineModal } from '../../src/components/looks/ShareMagazineModal';
+} from '../../src/components/looks';
 import type {
   MagazineLookData,
   MagazineTemplate,
-} from '../../src/components/magazine/magazineTypes';
+} from '../../src/components/magazine';
 import { useApp } from '../../src/context/AppContext';
+import {
+  DAYS_ES_SHORT,
+  formatDayLabelEs,
+  formatShortDateEs,
+  toIsoDate,
+} from '../../src/lib/formatters';
 import { colors, fonts } from '../../src/theme/tokens';
 import type { Garment, Outfit } from '../../src/types/models';
-
-const DOWS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 export default function LooksScreen() {
   const router = useRouter();
@@ -49,14 +50,14 @@ export default function LooksScreen() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [shareLook, setShareLook] = useState<MagazineLookData | null>(null);
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => toIsoDate(), []);
 
   const weekDays = useMemo<WeekDayItem[]>(() => {
     const today = new Date();
     return [-2, -1, 0, 1, 2, 3, 4].map((offset) => {
       const d = new Date(today);
       d.setDate(today.getDate() + offset);
-      const iso = d.toISOString().slice(0, 10);
+      const iso = toIsoDate(d);
       const isFuture = iso > todayIso;
       const isLogged = loggedDays.includes(iso);
       const hasPlanned = Boolean(wearLogs[iso]);
@@ -68,10 +69,10 @@ export default function LooksScreen() {
 
       return {
         iso,
-        dow: DOWS[d.getDay()],
+        dow: DAYS_ES_SHORT[d.getDay()],
         num: d.getDate(),
-        label: `${DOWS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`,
-        shortDate: `${d.getDate()} ${MONTHS[d.getMonth()]}`,
+        label: formatDayLabelEs(d),
+        shortDate: formatShortDateEs(d),
         isToday: offset === 0,
         isFuture,
         status,

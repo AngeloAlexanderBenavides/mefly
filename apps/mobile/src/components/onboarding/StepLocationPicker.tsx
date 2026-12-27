@@ -1,27 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
-  ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCitySearch } from '../../hooks/useCitySearch';
 import { fetchWeather } from '../../lib/api';
-import {
-  CitySearchResult,
-  COUNTRIES,
-  CountryLocation,
-  detectUserLocation,
-  findOrCreateCountry,
-  searchCitiesWorldwide,
-} from '../../lib/locations';
+import { resolveWeatherIonicon } from '../../lib/formatters';
+import { COUNTRIES, CountryLocation, DetectedLocation } from '../../lib/locations';
+import { webBackdropBlur } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 import type { CityPreset, WeatherData } from '../../types/models';
 
@@ -33,16 +27,6 @@ interface StepLocationPickerProps {
   onSelectLocation?: (country: CountryLocation, city: CityPreset) => void;
   onWeatherLoaded?: (tempC: number, condition: string) => void;
   onNext: () => void;
-}
-
-function resolveWeatherIcon(
-  code?: number | null,
-  rain?: boolean
-): keyof typeof Ionicons.glyphMap {
-  if (rain || (code != null && code >= 51)) return 'rainy-outline';
-  if (code === 0) return 'sunny-outline';
-  if (code != null && code <= 2) return 'partly-sunny-outline';
-  return 'cloudy-outline';
 }
 
 function buildFocusTags(weather: WeatherData): string[] {
@@ -70,13 +54,48 @@ export function StepLocationPicker({
   const insets = useSafeAreaInsets();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [countryQuery, setCountryQuery] = useState('');
-  const [cityQuery, setCityQuery] = useState('');
-  const [cityResults, setCityResults] = useState<CitySearchResult[]>([]);
-  const [searchingCities, setSearchingCities] = useState(false);
-  const [detecting, setDetecting] = useState(false);
-  const [detectNote, setDetectNote] = useState<string | null>(null);
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [loadingWeather, setLoadingWeather] = useState(false);
+
+  const handleLocationPicked = useCallback(
+    (nextCountry: CountryLocation, nextCity: CityPreset) => {
+      if (onSelectLocation) {
+        onSelectLocation(nextCountry, nextCity);
+      } else {
+        onSelectCountry(nextCountry);
+        onSelectCity(nextCity);
+      }
+    },
+    [onSelectLocation, onSelectCountry, onSelectCity]
+  );
+
+  const formatDetectedNote = useCallback(
+    (detected: DetectedLocation) =>
+      detected.source === 'gps'
+        ? `Ubicación exacta detectada: ${detected.city.name}`
+        : `Ubicación aproximada: ${detected.city.name}`,
+    []
+  );
+
+  const {
+    query: cityQuery,
+    setQuery: setCityQuery,
+    results: cityResults,
+    searching: searchingCities,
+    detecting,
+    note: detectNote,
+    setNote: setDetectNote,
+    displayedCities,
+    detectLocation: handleDetect,
+    selectSearchResult: handlePickSearchCity,
+    resetSearch,
+  } = useCitySearch({
+    country: selectedCountry,
+    city: selectedCity,
+    debounceMs: 350,
+    formatDetectedNote,
+    onSelectLocation: handleLocationPicked,
+  });
 
   const filteredCountries = useMemo(() => {
     const q = countryQuery.trim().toLowerCase();
@@ -87,14 +106,6 @@ export function StepLocationPicker({
         c.cities.some((ct) => ct.name.toLowerCase().includes(q))
     );
   }, [countryQuery]);
-
-  // Include current city pill even if it came from GPS or worldwide search
-  const displayedCities = useMemo(() => {
-    const exists = selectedCountry.cities.some(
-      (c) => c.name.toLowerCase() === selectedCity.name.toLowerCase()
-    );
-    return exists ? selectedCountry.cities : [selectedCity, ...selectedCountry.cities];
-  }, [selectedCountry, selectedCity]);
 
   // Live Open-Meteo weather preview for the selected city
   useEffect(() => {
@@ -115,84 +126,7 @@ export function StepLocationPicker({
     };
   }, [selectedCity.name, selectedCity.lat, selectedCity.lon]);
 
-  // Debounced worldwide city search
-  useEffect(() => {
-    const trimmed = cityQuery.trim();
-    if (trimmed.length < 2) {
-      setCityResults([]);
-      setSearchingCities(false);
-      return;
-    }
-    let active = true;
-    setSearchingCities(true);
-    const timer = setTimeout(() => {
-      searchCitiesWorldwide(trimmed, selectedCountry.code)
-        .then((res) => {
-          if (active) setCityResults(res);
-        })
-        .finally(() => {
-          if (active) setSearchingCities(false);
-        });
-    }, 350);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [cityQuery, selectedCountry.code]);
-
-  const handleDetect = async () => {
-    setDetecting(true);
-    setDetectNote(null);
-    try {
-      const detected = await detectUserLocation();
-      if (!detected) {
-        setDetectNote('No pudimos ubicarte — busca tu ciudad abajo.');
-        return;
-      }
-      const nextCountry = findOrCreateCountry(
-        detected.countryCode,
-        detected.countryName,
-        detected.city
-      );
-      if (onSelectLocation) {
-        onSelectLocation(nextCountry, detected.city);
-      } else {
-        onSelectCountry(nextCountry);
-        onSelectCity(detected.city);
-      }
-      setCityQuery('');
-      setCityResults([]);
-      setDetectNote(
-        detected.source === 'gps'
-          ? `Ubicación exacta detectada: ${detected.city.name}`
-          : `Ubicación aproximada: ${detected.city.name}`
-      );
-    } finally {
-      setDetecting(false);
-    }
-  };
-
-  const handlePickSearchCity = (item: CitySearchResult) => {
-    const cityObj: CityPreset = { name: item.name, lat: item.lat, lon: item.lon };
-    const nextCountry = findOrCreateCountry(item.countryCode, item.countryName, cityObj);
-    if (onSelectLocation) {
-      onSelectLocation(nextCountry, cityObj);
-    } else {
-      onSelectCountry(nextCountry);
-      onSelectCity(cityObj);
-    }
-    setCityQuery('');
-    setCityResults([]);
-    setDetectNote(null);
-  };
-
-  const webBlur =
-    Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(3px)',
-          WebkitBackdropFilter: 'blur(3px)',
-        } as unknown as ViewStyle)
-      : undefined;
+  const webBlur = webBackdropBlur(3);
 
   const focusTags = weather
     ? buildFocusTags(weather)
@@ -335,7 +269,7 @@ export function StepLocationPicker({
             </View>
             <View style={styles.atmoTempWrap}>
               <Ionicons
-                name={resolveWeatherIcon(weather?.current.weather_code, weather?.flags.rain_risk)}
+                name={resolveWeatherIonicon(weather?.current.weather_code, weather?.flags.rain_risk)}
                 size={22}
                 color={colors.accentPrimaryHover}
               />
@@ -428,9 +362,7 @@ export function StepLocationPicker({
                     style={[styles.countryRow, active && styles.countryRowActive]}
                     onPress={() => {
                       onSelectCountry(country);
-                      setCityQuery('');
-                      setCityResults([]);
-                      setDetectNote(null);
+                      resetSearch();
                       setPickerOpen(false);
                     }}
                   >

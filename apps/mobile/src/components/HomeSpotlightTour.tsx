@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, Mask, Rect } from 'react-native-svg';
+import { blurActiveWeb, USE_NATIVE_DRIVER } from '../lib/platform';
 import { colors, fonts, radii } from '../theme/tokens';
 
 const HOME_TOUR_LEGACY_KEY = 'me_fly_home_tour_seen_v1';
@@ -186,26 +187,20 @@ export function HomeSpotlightTour({
 
   useEffect(() => {
     if (!visible) return;
-    if (
-      Platform.OS === 'web' &&
-      typeof document !== 'undefined' &&
-      document.activeElement instanceof HTMLElement
-    ) {
-      document.activeElement.blur();
-    }
+    blurActiveWeb();
     const haloLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(haloAnim, {
           toValue: 1,
           duration: 900,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(haloAnim, {
           toValue: 0,
           duration: 900,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     );

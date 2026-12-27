@@ -1,20 +1,23 @@
 import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { writeHomeTourState } from '../../src/components/HomeSpotlightTour';
-import { EditAccountSheet } from '../../src/components/profile/EditAccountSheet';
-import { EditCitySheet } from '../../src/components/profile/EditCitySheet';
-import { EditReminderTimeSheet } from '../../src/components/profile/EditReminderTimeSheet';
-import { EditStyleRoutineSheet } from '../../src/components/profile/EditStyleRoutineSheet';
-import { PrivacyTermsSheet } from '../../src/components/profile/PrivacyTermsSheet';
-import { ProfileIdentityCard } from '../../src/components/profile/ProfileIdentityCard';
-import { ProfileSettingsTab } from '../../src/components/profile/ProfileSettingsTab';
-import { ProfileShareModal } from '../../src/components/profile/ProfileShareModal';
-import { ProfileShowcaseTab } from '../../src/components/profile/ProfileShowcaseTab';
+import {
+  EditAccountSheet,
+  EditCitySheet,
+  EditReminderTimeSheet,
+  EditStyleRoutineSheet,
+  PrivacyTermsSheet,
+  ProfileIdentityCard,
+  ProfileSettingsTab,
+  ProfileShareModal,
+  ProfileShowcaseTab,
+} from '../../src/components/profile';
 import { useApp } from '../../src/context/AppContext';
+import { blurActiveWeb } from '../../src/lib/platform';
 import { colors, fonts, radii } from '../../src/theme/tokens';
 
 type ProfileTab = 'showcase' | 'settings';
@@ -80,16 +83,6 @@ export default function ProfileScreen() {
   const handleSelectOutfit = (outfitId: string) => {
     tryOutfitOnAvatar(outfitId);
     router.push('/(tabs)');
-  };
-
-  const blurActiveWeb = () => {
-    if (
-      Platform.OS === 'web' &&
-      typeof document !== 'undefined' &&
-      document.activeElement instanceof HTMLElement
-    ) {
-      document.activeElement.blur();
-    }
   };
 
   const handleOpenGuide = async () => {

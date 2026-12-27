@@ -15,19 +15,10 @@ import {
 } from '../../src/components/HomeSpotlightTour';
 import { useApp } from '../../src/context/AppContext';
 import { LOGO_CLEAN } from '../../src/lib/fashionAssets';
+import { resolveWeatherIonicon } from '../../src/lib/formatters';
 import { MOOD_OPTIONS } from '../../src/lib/starterCloset';
 import { colors, fonts, radii } from '../../src/theme/tokens';
 import { SwipeLane } from '../../src/types/models';
-
-function resolveWeatherIonicon(
-  code?: number | null,
-  rain?: boolean
-): keyof typeof Ionicons.glyphMap {
-  if (rain || (code != null && code >= 51)) return 'rainy-outline';
-  if (code === 0) return 'sunny-outline';
-  if (code != null && code <= 2) return 'partly-sunny-outline';
-  return 'cloudy-outline';
-}
 
 export default function HomeScreen() {
   const router = useRouter();

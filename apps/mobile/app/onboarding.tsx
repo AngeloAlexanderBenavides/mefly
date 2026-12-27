@@ -2,16 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { Image, ImageSourcePropType, Platform, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { OnboardingProgressBar } from '../src/components/onboarding/OnboardingProgressBar';
-import { StepAcquisition } from '../src/components/onboarding/StepAcquisition';
-import { StepLocationPicker } from '../src/components/onboarding/StepLocationPicker';
 import {
+  OnboardingProgressBar,
   ROUTINE_PRESETS,
   RoutinePreset,
+  StepAcquisition,
+  StepLocationPicker,
   StepRoutineContext,
-} from '../src/components/onboarding/StepRoutineContext';
-import { StepStylePicker } from '../src/components/onboarding/StepStylePicker';
-import { StepWelcomeHero } from '../src/components/onboarding/StepWelcomeHero';
+  StepStylePicker,
+  StepWelcomeHero,
+} from '../src/components/onboarding';
 import { useApp } from '../src/context/AppContext';
 import { trackEvent } from '../src/lib/analytics';
 import { AVATAR_LOOKS } from '../src/lib/fashionAssets';

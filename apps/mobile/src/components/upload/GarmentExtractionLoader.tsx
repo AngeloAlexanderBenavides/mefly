@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { ExtractionProgressEvent } from '../../lib/api';
+import { USE_NATIVE_DRIVER } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 import type { GarmentSlot } from '../../types/models';
 
@@ -44,13 +45,13 @@ export function PhotoScanOverlay({
           toValue: 1,
           duration: 1300,
           easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(sweepAnim, {
           toValue: 0,
           duration: 1300,
           easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     );
@@ -60,13 +61,13 @@ export function PhotoScanOverlay({
           toValue: 1,
           duration: 650,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(dotAnim, {
           toValue: 0,
           duration: 650,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     );
@@ -328,7 +329,7 @@ export function GarmentExtractionLoader({
         toValue: 1,
         duration: 1500,
         easing: Easing.inOut(Easing.ease),
-        useNativeDriver: Platform.OS !== 'web',
+        useNativeDriver: USE_NATIVE_DRIVER,
       })
     );
     const dotLoop = Animated.loop(
@@ -337,13 +338,13 @@ export function GarmentExtractionLoader({
           toValue: 1,
           duration: 750,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(dotPulseAnim, {
           toValue: 0.55,
           duration: 750,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     );

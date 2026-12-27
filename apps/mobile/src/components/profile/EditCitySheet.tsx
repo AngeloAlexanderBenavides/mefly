@@ -1,28 +1,24 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
-  ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCitySearch } from '../../hooks/useCitySearch';
 import {
-  CitySearchResult,
   COUNTRIES,
   CountryLocation,
-  detectUserLocation,
   findCountryByCity,
   findCountryByName,
-  findOrCreateCountry,
-  searchCitiesWorldwide,
 } from '../../lib/locations';
+import { webBackdropBlur } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 import type { CityPreset } from '../../types/models';
 
@@ -48,12 +44,35 @@ export function EditCitySheet({
       : findCountryByCity(initialCity.name)
   );
   const [city, setCity] = useState<CityPreset>(initialCity);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<CitySearchResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [detecting, setDetecting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+
+  const handleSelectLocation = useCallback(
+    (nextCountry: CountryLocation, nextCity: CityPreset) => {
+      setCountry(nextCountry);
+      setCity(nextCity);
+    },
+    []
+  );
+
+  const {
+    query,
+    setQuery,
+    results,
+    searching,
+    detecting,
+    note,
+    setNote,
+    displayedCities,
+    detectLocation: handleDetect,
+    selectSearchResult: handlePickResult,
+    resetSearch,
+  } = useCitySearch({
+    country,
+    city,
+    enabled: visible,
+    debounceMs: 320,
+    onSelectLocation: handleSelectLocation,
+  });
 
   useEffect(() => {
     if (!visible) return;
@@ -63,80 +82,8 @@ export function EditCitySheet({
         : findCountryByCity(initialCity.name)
     );
     setCity(initialCity);
-    setQuery('');
-    setResults([]);
-    setNote(null);
-  }, [visible, initialCountryName, initialCity]);
-
-  useEffect(() => {
-    if (!visible) return;
-    const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setResults([]);
-      setSearching(false);
-      return;
-    }
-    let active = true;
-    setSearching(true);
-    const timer = setTimeout(() => {
-      searchCitiesWorldwide(trimmed, country.code)
-        .then((res) => {
-          if (active) setResults(res);
-        })
-        .finally(() => {
-          if (active) setSearching(false);
-        });
-    }, 320);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [visible, query, country.code]);
-
-  const displayedCities = useMemo(() => {
-    const exists = country.cities.some(
-      (c) => c.name.toLowerCase() === city.name.toLowerCase()
-    );
-    return exists ? country.cities : [city, ...country.cities];
-  }, [country, city]);
-
-  const handleDetect = async () => {
-    setDetecting(true);
-    setNote(null);
-    try {
-      const detected = await detectUserLocation();
-      if (!detected) {
-        setNote('No pudimos ubicarte — busca tu ciudad abajo.');
-        return;
-      }
-      const nextCountry = findOrCreateCountry(
-        detected.countryCode,
-        detected.countryName,
-        detected.city
-      );
-      setCountry(nextCountry);
-      setCity(detected.city);
-      setQuery('');
-      setResults([]);
-      setNote(`Detectada: ${detected.city.name}, ${nextCountry.name}`);
-    } finally {
-      setDetecting(false);
-    }
-  };
-
-  const handlePickResult = (item: CitySearchResult) => {
-    const pickedCity: CityPreset = { name: item.name, lat: item.lat, lon: item.lon };
-    const nextCountry = findOrCreateCountry(
-      item.countryCode,
-      item.countryName,
-      pickedCity
-    );
-    setCountry(nextCountry);
-    setCity(pickedCity);
-    setQuery('');
-    setResults([]);
-    setNote(null);
-  };
+    resetSearch();
+  }, [visible, initialCountryName, initialCity, resetSearch]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -148,13 +95,7 @@ export function EditCitySheet({
     }
   };
 
-  const webBlurStyle =
-    Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(6px)',
-          WebkitBackdropFilter: 'blur(6px)',
-        } as unknown as ViewStyle)
-      : undefined;
+  const webBlurStyle = webBackdropBlur(6);
 
   return (
     <Modal

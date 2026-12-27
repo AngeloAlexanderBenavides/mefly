@@ -11,12 +11,13 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { WardrobeGarmentCard } from '../../src/components/wardrobe/WardrobeGarmentCard';
 import {
+  SortMode,
   WardrobeFilter,
+  WardrobeGarmentCard,
   WardrobeHeader,
-} from '../../src/components/wardrobe/WardrobeHeader';
-import { SortMode, WardrobeSortBar } from '../../src/components/wardrobe/WardrobeSortBar';
+  WardrobeSortBar,
+} from '../../src/components/wardrobe';
 import { useApp } from '../../src/context/AppContext';
 import { colors, fonts, radii } from '../../src/theme/tokens';
 

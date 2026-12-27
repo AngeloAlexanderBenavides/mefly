@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ClosetBottomRack } from './closet/ClosetBottomRack';
-import { ClosetShelf } from './closet/ClosetShelf';
-import { ClosetTopRack } from './closet/ClosetTopRack';
-import { ClosetZoneTabs } from './closet/ClosetZoneTabs';
+import {
+  ClosetBottomRack,
+  ClosetShelf,
+  ClosetTopRack,
+  ClosetZoneTabs,
+} from './closet';
 import { colors, fonts, radii } from '../theme/tokens';
 import { EquippedMap, Garment, SwipeLane } from '../types/models';
 

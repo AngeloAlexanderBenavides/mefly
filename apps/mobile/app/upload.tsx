@@ -16,14 +16,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CameraViewfinder,
   CameraViewfinderHandle,
-} from '../src/components/upload/CameraViewfinder';
-import { ExtractedGarmentsView } from '../src/components/upload/ExtractedGarmentsView';
-import { GarmentExtractionLoader } from '../src/components/upload/GarmentExtractionLoader';
+  ExtractedGarmentsView,
+  GarmentExtractionLoader,
+} from '../src/components/upload';
 import { useApp } from '../src/context/AppContext';
 import {
   analyzeOutfitPhoto,
   ExtractionProgressEvent,
 } from '../src/lib/api';
+import { USE_NATIVE_DRIVER } from '../src/lib/platform';
 import { colors, fonts, radii } from '../src/theme/tokens';
 import type { GarmentSlot, PhotoCandidate } from '../src/types/models';
 
@@ -215,7 +216,7 @@ export default function UploadScreen() {
     Animated.timing(flashAnim, {
       toValue: 0,
       duration: 210,
-      useNativeDriver: Platform.OS !== 'web',
+      useNativeDriver: USE_NATIVE_DRIVER,
     }).start();
   };
 

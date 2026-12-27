@@ -16,6 +16,7 @@ import {
   CameraViewfinder,
   CameraViewfinderHandle,
 } from '../upload/CameraViewfinder';
+import { USE_NATIVE_DRIVER } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 
 interface QuickLookCameraModalProps {
@@ -97,7 +98,7 @@ export function QuickLookCameraModal({
     Animated.timing(flashAnim, {
       toValue: 0,
       duration: 180,
-      useNativeDriver: Platform.OS !== 'web',
+      useNativeDriver: USE_NATIVE_DRIVER,
     }).start();
   };
 

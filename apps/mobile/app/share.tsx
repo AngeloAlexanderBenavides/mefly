@@ -4,15 +4,16 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { QuickLookCameraModal } from '../src/components/looks/QuickLookCameraModal';
-import { MagazineCard } from '../src/components/magazine/MagazineCard';
-import { MagazineTemplatePicker } from '../src/components/magazine/MagazineTemplatePicker';
-import type {
-  MagazineLookData,
-  MagazineTemplate,
-} from '../src/components/magazine/magazineTypes';
+import { QuickLookCameraModal } from '../src/components/looks';
+import {
+  MagazineCard,
+  MagazineTemplatePicker,
+  type MagazineLookData,
+  type MagazineTemplate,
+} from '../src/components/magazine';
 import { useApp } from '../src/context/AppContext';
 import { downloadCardPng, shareCardPng } from '../src/lib/cardExport';
+import { formatShortDateEs } from '../src/lib/formatters';
 import { colors, fonts, radii } from '../src/theme/tokens';
 import type { Garment } from '../src/types/models';
 
@@ -24,8 +25,6 @@ const PRESETS = [
   { look: 'Oficina', style: 'Sastrería' },
   { look: 'Noche', style: 'Elegante' },
 ] as const;
-
-const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 export default function ShareCardScreen() {
   const router = useRouter();
@@ -57,10 +56,7 @@ export default function ShareCardScreen() {
   }, [equipped, garments]);
 
   const cityLabel = profile?.city.name ?? weather.city;
-  const todayLabel = useMemo(() => {
-    const now = new Date();
-    return `${now.getDate()} ${MONTHS[now.getMonth()]}`;
-  }, []);
+  const todayLabel = useMemo(() => formatShortDateEs(), []);
 
   const magazineLook = useMemo<MagazineLookData>(
     () => ({
