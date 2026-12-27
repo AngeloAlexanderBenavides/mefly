@@ -1,15 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClosetStage } from '../../src/components/ClosetStage';
 import { FlatlayCollage } from '../../src/components/FlatlayCollage';
 import { GarmentIllustration } from '../../src/components/GarmentIllustration';
 import {
-  GettingStartedCard,
-  HowItWorksModal,
-} from '../../src/components/HowItWorksSheet';
+  HomeSpotlightTour,
+  markHomeTourSeen,
+  readHomeTourSeen,
+  TourRect,
+} from '../../src/components/HomeSpotlightTour';
 import { useApp } from '../../src/context/AppContext';
 import { LOGO_CLEAN } from '../../src/lib/fashionAssets';
 import { MOOD_OPTIONS } from '../../src/lib/starterCloset';
@@ -28,15 +30,25 @@ function resolveWeatherIonicon(
 
 export default function HomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
+
+  const frameRef = useRef<View | null>(null);
+  const scrollRef = useRef<ScrollView | null>(null);
+  const rackRef = useRef<View | null>(null);
+  const actionsRef = useRef<View | null>(null);
+
   const [selectedZone, setSelectedZone] = useState<SwipeLane>('torso');
   const [choreographyKey, setChoreographyKey] = useState(0);
-  const [showGuide, setShowGuide] = useState(false);
+  const [tourVisible, setTourVisible] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
+  const [frameRect, setFrameRect] = useState<TourRect>({ x: 0, y: 0, width: winW, height: winH });
+  const [targetRect, setTargetRect] = useState<TourRect | null>(null);
   const {
     profile,
     garments,
     outfits,
     wearLogs,
-    loggedDays,
     equipped,
     lockedSlots,
     mood,
@@ -54,7 +66,125 @@ export default function HomeScreen() {
     () => garments.filter((g) => g.source === 'photo').length,
     [garments]
   );
-  const hasLoggedLook = loggedDays.length > 0;
+
+  const measureFrame = useCallback((): Promise<TourRect> => {
+    return new Promise((resolve) => {
+      if (!frameRef.current) {
+        resolve({ x: 0, y: 0, width: winW, height: winH });
+        return;
+      }
+      frameRef.current.measureInWindow((x, y, width, height) => {
+        if (width > 0 && height > 0) {
+          resolve({ x, y, width, height });
+        } else {
+          resolve({ x: 0, y: 0, width: winW, height: winH });
+        }
+      });
+    });
+  }, [winW, winH]);
+
+  const measureStepTarget = useCallback(
+    async (stepIdx: number) => {
+      const frame = await measureFrame();
+      setFrameRect(frame);
+
+      if (stepIdx === 0) {
+        if (Platform.OS === 'web' && typeof document !== 'undefined') {
+          const el = document.getElementById('mefly-nav-plus');
+          if (el) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) {
+              setTargetRect({ x: r.left, y: r.top, width: r.width, height: r.height });
+              return;
+            }
+          }
+        }
+        setTargetRect({
+          x: frame.x + frame.width / 2 - 24,
+          y: frame.y + frame.height - Math.max(14, insets.bottom + 4) - 55,
+          width: 48,
+          height: 48,
+        });
+        return;
+      }
+
+      const ref = stepIdx === 1 ? rackRef : actionsRef;
+      if (!ref.current) {
+        setTargetRect(null);
+        return;
+      }
+      ref.current.measureInWindow((x, y, width, height) => {
+        if (width > 0 && height > 0) {
+          setTargetRect({ x, y, width, height });
+        } else {
+          setTargetRect(null);
+        }
+      });
+    },
+    [measureFrame, insets.bottom]
+  );
+
+  const openTour = useCallback(
+    (startStep = 0) => {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      setTourStep(startStep);
+      setTourVisible(true);
+      setTimeout(() => {
+        void measureStepTarget(startStep);
+      }, 90);
+    },
+    [measureStepTarget]
+  );
+
+  // Auto-launch lightweight visual tour once for new users after onboarding
+  useEffect(() => {
+    if (!profile?.onboardingCompleted || realPhotoCount > 0) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    readHomeTourSeen().then((seen) => {
+      if (!active || seen) return;
+      timer = setTimeout(() => {
+        if (active) openTour(0);
+      }, 480);
+    });
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [profile?.onboardingCompleted, realPhotoCount, openTour]);
+
+  // Re-measure active spotlight when viewport resizes
+  useEffect(() => {
+    if (!tourVisible) return;
+    const t = setTimeout(() => {
+      void measureStepTarget(tourStep);
+    }, 60);
+    return () => clearTimeout(t);
+  }, [winW, winH, tourVisible, tourStep, measureStepTarget]);
+
+  const handleTourNext = () => {
+    if (tourStep < 2) {
+      const next = tourStep + 1;
+      setTourStep(next);
+      setTimeout(() => {
+        void measureStepTarget(next);
+      }, 40);
+    } else {
+      setTourVisible(false);
+      void markHomeTourSeen();
+    }
+  };
+
+  const handleTourSkip = () => {
+    setTourVisible(false);
+    void markHomeTourSeen();
+  };
+
+  const handleTourPressPlus = () => {
+    setTourVisible(false);
+    void markHomeTourSeen();
+    router.push('/upload');
+  };
 
   const equippedGarments = useMemo(() => {
     return Object.values(equipped)
@@ -62,12 +192,6 @@ export default function HomeScreen() {
       .map((id) => garments.find((g) => g.id === id))
       .filter((g): g is NonNullable<typeof g> => Boolean(g));
   }, [equipped, garments]);
-
-  const todayDateLabel = useMemo(() => {
-    const now = new Date();
-    const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-    return `${now.getDate()} ${months[now.getMonth()]}`;
-  }, []);
 
   const forecastItems = useMemo(() => {
     return (weather.daily ?? []).slice(0, 4).map((d, idx) => {
@@ -96,8 +220,9 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+    <View ref={frameRef} collapsable={false} style={styles.safe}>
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Minimal Editorial Top Header */}
         <View style={styles.header}>
           <Image source={LOGO_CLEAN} style={styles.logo} resizeMode="contain" />
@@ -120,11 +245,11 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
             <Pressable
-              style={styles.iconBtn}
-              onPress={() => setShowGuide(true)}
-              accessibilityLabel="Cómo funciona me Fly"
+              style={styles.helpBtn}
+              onPress={() => openTour(0)}
+              accessibilityLabel="Ver tutorial de inicio"
             >
-              <Ionicons name="help-circle-outline" size={22} color={colors.textPrimary} />
+              <Text style={styles.helpBtnText}>?</Text>
             </Pressable>
           </View>
         </View>
@@ -138,15 +263,6 @@ export default function HomeScreen() {
             </Pressable>
           )}
         </View>
-
-        {/* Compact 3-Step Getting Started Guide */}
-        <GettingStartedCard
-          hasRealGarments={realPhotoCount > 0}
-          hasLoggedLook={hasLoggedLook}
-          onPressUpload={() => router.push('/upload')}
-          onPressOpenGuide={() => setShowGuide(true)}
-          onPressLooks={() => router.push('/(tabs)/looks')}
-        />
 
         {/* Occasion / Mood Selector Strip (only when user has enough garments) */}
         {showMoodStrip && (
@@ -167,7 +283,7 @@ export default function HomeScreen() {
         )}
 
         {/* Signature Modular Interactive Closet Stage */}
-        <View style={styles.stageWrap}>
+        <View ref={rackRef} collapsable={false} style={styles.stageWrap}>
           <ClosetStage
             equipped={equipped}
             garments={garments}
@@ -186,7 +302,7 @@ export default function HomeScreen() {
         </View>
 
         {/* Primary Action Row */}
-        <View style={styles.actionRow}>
+        <View ref={actionsRef} collapsable={false} style={styles.actionRow}>
           <Pressable style={[styles.btn, styles.btnSoft]} onPress={handleShuffleIdea}>
             <Ionicons name="shuffle-outline" size={14} color={colors.textPrimary} />
             <Text style={styles.btnSoftText}>Otra idea</Text>
@@ -280,15 +396,17 @@ export default function HomeScreen() {
         </ScrollView>
       </ScrollView>
 
-      <HowItWorksModal
-        visible={showGuide}
-        onClose={() => setShowGuide(false)}
-        onGoUpload={() => {
-          setShowGuide(false);
-          router.push('/upload');
-        }}
-      />
-    </SafeAreaView>
+        <HomeSpotlightTour
+          visible={tourVisible}
+          step={tourStep}
+          frameRect={frameRect}
+          targetRect={targetRect}
+          onNext={handleTourNext}
+          onSkip={handleTourSkip}
+          onPressPlusTarget={handleTourPressPlus}
+        />
+      </SafeAreaView>
+    </View>
   );
 }
 
@@ -312,7 +430,21 @@ const styles = StyleSheet.create({
     maxWidth: 158,
   },
   weatherPillText: { fontFamily: fonts.uiSemiBold, fontSize: 11.5, color: colors.textSecondary },
-  iconBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  helpBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.surfacePure,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  helpBtnText: {
+    fontFamily: fonts.uiBold,
+    fontSize: 13.5,
+    color: colors.textPrimary,
+  },
 
   moodStrip: { paddingHorizontal: 16, paddingVertical: 8, gap: 7 },
   greetingRow: {

@@ -133,6 +133,7 @@ export function FloatingCapsuleNav({ state, navigation }: FloatingCapsuleNavProp
           return (
             <View key="plus" style={styles.slot}>
               <Pressable
+                nativeID="mefly-nav-plus"
                 style={({ pressed }) => [
                   styles.fab,
                   pressed && styles.fabPressed,
