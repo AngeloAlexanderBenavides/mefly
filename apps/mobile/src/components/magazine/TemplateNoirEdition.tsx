@@ -1,7 +1,12 @@
 import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, TextStyle, View } from 'react-native';
+import { IS_WEB } from '../../lib/platform';
 import { colors, fonts } from '../../theme/tokens';
 import { MagazineLookData, resolveGarmentCutout } from './magazineTypes';
+
+const WEB_NOWRAP: TextStyle | undefined = IS_WEB
+  ? ({ whiteSpace: 'nowrap' } as unknown as TextStyle)
+  : undefined;
 
 interface Props {
   look: MagazineLookData;
@@ -15,8 +20,12 @@ export function TemplateNoirEdition({ look, photoUri }: Props) {
     <View style={styles.root}>
       {/* Top obsidian masthead */}
       <View style={styles.topRow}>
-        <Text style={styles.edition}>NIGHT EDITION</Text>
-        <Text style={styles.issue}>{`NO. ${String(look.issueNumber).padStart(2, '0')}`}</Text>
+        <Text style={[styles.edition, WEB_NOWRAP]} numberOfLines={1}>
+          NIGHT EDITION
+        </Text>
+        <Text style={[styles.issue, WEB_NOWRAP]} numberOfLines={1}>
+          {`NO. ${String(look.issueNumber).padStart(2, '0')}`}
+        </Text>
       </View>
 
       <Text style={styles.brand}>me Fly</Text>
@@ -59,7 +68,9 @@ export function TemplateNoirEdition({ look, photoUri }: Props) {
           <Text style={styles.styleTitle} numberOfLines={1}>
             {look.styleLabel}
           </Text>
-          <Text style={styles.metaPill}>{`${look.tempC}°C`}</Text>
+          <Text style={[styles.metaPill, WEB_NOWRAP]} numberOfLines={1}>
+            {`${look.tempC}°C`}
+          </Text>
         </View>
         <Text style={styles.subMeta} numberOfLines={1}>
           {`${look.dateLabel} · ${look.cityName} · ${pieces.length} piezas`}
@@ -86,12 +97,14 @@ const styles = StyleSheet.create({
     fontSize: 9,
     letterSpacing: 2.2,
     color: colors.accentPrimary,
+    flexShrink: 0,
   },
   issue: {
     fontFamily: fonts.uiSemiBold,
     fontSize: 9.5,
     letterSpacing: 1.4,
     color: '#A7A19A',
+    flexShrink: 0,
   },
   brand: {
     fontFamily: fonts.editorialItalic,
@@ -193,6 +206,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.accentPrimary,
     letterSpacing: 1,
+    flexShrink: 0,
   },
   subMeta: {
     fontFamily: fonts.ui,

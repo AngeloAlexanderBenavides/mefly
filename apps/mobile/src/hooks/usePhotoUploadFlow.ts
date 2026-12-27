@@ -268,6 +268,11 @@ export function usePhotoUploadFlow({
     }
   };
 
+  const handleNativeWebPhoto = (uri: string) => {
+    setShowPermissionOverlay(false);
+    void runExtraction(uri);
+  };
+
   return {
     cameraRef,
     flashAnim,
@@ -294,5 +299,6 @@ export function usePhotoUploadFlow({
     handleToggleCandidate,
     handleUpdateCandidateName,
     handleSave,
+    handleNativeWebPhoto,
   };
 }

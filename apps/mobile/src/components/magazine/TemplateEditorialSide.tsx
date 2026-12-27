@@ -1,8 +1,13 @@
 import React from 'react';
-import { Image, Platform, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { Image, Platform, StyleSheet, Text, TextStyle, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { IS_WEB, webBackdropBlur } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { MagazineLookData, resolveGarmentCutout } from './magazineTypes';
+
+const WEB_NOWRAP: TextStyle | undefined = IS_WEB
+  ? ({ whiteSpace: 'nowrap' } as unknown as TextStyle)
+  : undefined;
 
 interface Props {
   look: MagazineLookData;
@@ -13,13 +18,7 @@ export function TemplateEditorialSide({ look, photoUri }: Props) {
   const pieces = look.items.slice(0, 4);
   const totalLabel = `${look.items.length} ${look.items.length === 1 ? 'prenda' : 'prendas'}`;
 
-  const webGlass =
-    Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-        } as unknown as ViewStyle)
-      : undefined;
+  const webGlass = webBackdropBlur(12);
 
   return (
     <View style={[styles.root, !photoUri && styles.parchmentRoot]}>
@@ -55,10 +54,14 @@ export function TemplateEditorialSide({ look, photoUri }: Props) {
       <View style={styles.content}>
         <View style={styles.topPills}>
           <View style={[styles.issuePill, webGlass]}>
-            <Text style={styles.issueText}>{`${look.dateLabel} · ${look.tempC}°C`}</Text>
+            <Text style={[styles.issueText, WEB_NOWRAP]} numberOfLines={1}>
+              {`${look.dateLabel} · ${look.tempC}°C`}
+            </Text>
           </View>
           <View style={[styles.issuePill, webGlass]}>
-            <Text style={styles.issueText}>{`OOTD #${look.issueNumber}`}</Text>
+            <Text style={[styles.issueText, WEB_NOWRAP]} numberOfLines={1}>
+              {`OOTD #${look.issueNumber}`}
+            </Text>
           </View>
         </View>
 
@@ -148,8 +151,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   issuePill: {
+    flexShrink: 0,
     paddingVertical: 5,
     paddingHorizontal: 10,
     borderRadius: radii.pill,
@@ -158,7 +163,7 @@ const styles = StyleSheet.create({
   issueText: {
     fontFamily: fonts.uiBold,
     fontSize: 8.5,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
     textTransform: 'uppercase',
     color: colors.textPrimary,
   },

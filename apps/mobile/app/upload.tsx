@@ -105,6 +105,7 @@ export default function UploadScreen() {
         facingMode={flow.facingMode}
         isLive={flow.cameraLive}
         capturedUri={flow.photoUri}
+        onNativeCapture={flow.handleNativeWebPhoto}
       />
 
       <View style={styles.scrimTop} pointerEvents="none" />

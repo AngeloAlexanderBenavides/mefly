@@ -6,8 +6,17 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { normalizeWebPhotoDataUrl } from '../../lib/cardExport';
 import { IS_WEB } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 
@@ -40,16 +49,12 @@ interface CameraViewfinderProps {
   capturedUri?: string | null;
   guideLabel?: string;
   hideSilhouette?: boolean;
+  onNativeCapture?: (uri: string) => void;
 }
 
 function buildBaseVideoConstraints(facing: 'environment' | 'user'): MediaTrackConstraints {
-  const isPortrait =
-    typeof window !== 'undefined' && window.innerHeight >= window.innerWidth;
   return {
     facingMode: { ideal: facing },
-    aspectRatio: { ideal: isPortrait ? 3 / 4 : 4 / 3 },
-    width: { ideal: isPortrait ? 1080 : 1440 },
-    height: { ideal: isPortrait ? 1440 : 1080 },
   };
 }
 
@@ -62,13 +67,23 @@ function formatZoomLabel(value: number): string {
 
 export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfinderProps>(
   function CameraViewfinder(
-    { mode, facingMode, isLive, capturedUri, guideLabel, hideSilhouette = false },
+    {
+      mode,
+      facingMode,
+      isLive,
+      capturedUri,
+      guideLabel,
+      hideSilhouette = false,
+      onNativeCapture,
+    },
     ref
   ) {
+    const { width: winW } = useWindowDimensions();
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const [zoomRange, setZoomRange] = useState<ZoomRange | null>(null);
     const [activeZoom, setActiveZoom] = useState<number>(1);
+    const [streamMatchesViewport, setStreamMatchesViewport] = useState<boolean>(true);
 
     const stopCamera = useCallback(() => {
       if (streamRef.current) {
@@ -89,6 +104,7 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
         }
       }
       setZoomRange(null);
+      setStreamMatchesViewport(true);
     }, []);
 
     const startCamera = useCallback(
@@ -129,10 +145,8 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
               const preferred =
                 rearCandidates.find((d) => /wide|0/i.test(d.label || '')) ?? rearCandidates[0];
               if (preferred && preferred.deviceId !== videoTrack.getSettings?.().deviceId) {
-                const { facingMode: _ignoredFacing, ...restConstraints } = baseConstraints;
                 const altStream = await navigator.mediaDevices.getUserMedia({
                   video: {
-                    ...restConstraints,
                     deviceId: { exact: preferred.deviceId },
                   },
                   audio: false,
@@ -213,6 +227,42 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
       [zoomRange]
     );
 
+    const handleLoadedMetadata = useCallback(() => {
+      const video = videoRef.current;
+      if (!video || !video.videoWidth || !video.videoHeight) return;
+      if (typeof window === 'undefined') return;
+      const streamIsPortrait = video.videoHeight >= video.videoWidth;
+      const viewportIsPortrait = window.innerHeight >= window.innerWidth;
+      setStreamMatchesViewport(streamIsPortrait === viewportIsPortrait);
+    }, []);
+
+    const triggerNativeCameraInput = useCallback(() => {
+      if (!IS_WEB || !onNativeCapture || typeof document === 'undefined') return;
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.setAttribute('capture', facingMode === 'user' ? 'user' : 'environment');
+      input.style.position = 'fixed';
+      input.style.opacity = '0';
+      input.style.pointerEvents = 'none';
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (input.parentNode) input.parentNode.removeChild(input);
+        if (!file) return;
+        const tempUrl = URL.createObjectURL(file);
+        void normalizeWebPhotoDataUrl(tempUrl, 1280)
+          .then((dataUrl) => {
+            stopCamera();
+            onNativeCapture(dataUrl);
+          })
+          .finally(() => {
+            URL.revokeObjectURL(tempUrl);
+          });
+      };
+      document.body.appendChild(input);
+      input.click();
+    }, [facingMode, onNativeCapture, stopCamera]);
+
     const captureFrame = useCallback((): string | null => {
       if (!IS_WEB) return null;
       const video = videoRef.current;
@@ -264,25 +314,28 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
     const isOutfit = mode === 'outfit';
     const showZoomToggle =
       isLive && !capturedUri && zoomRange !== null && zoomRange.min <= 0.85;
+    const showNativeBtn =
+      IS_WEB && isLive && !capturedUri && Boolean(onNativeCapture) && winW < 640;
     const ultraWideValue = zoomRange ? zoomRange.min : 0.5;
     const standardValue = zoomRange ? Math.max(zoomRange.min, Math.min(1, zoomRange.max)) : 1;
 
     return (
       <View style={styles.container}>
-        {/* Uncropped native 4:3 WebRTC live video stream (Web + iOS Safari compatible) */}
+        {/* Full-bleed WebRTC live stream when orientations match; contain when mismatched (e.g. desktop preview) */}
         {IS_WEB
           ? React.createElement('video', {
               ref: videoRef,
               autoPlay: true,
               playsInline: true,
               muted: true,
+              onLoadedMetadata: handleLoadedMetadata,
               style: {
                 position: 'absolute',
                 top: 0,
                 left: 0,
                 width: '100%',
                 height: '100%',
-                objectFit: 'contain',
+                objectFit: streamMatchesViewport ? 'cover' : 'contain',
                 backgroundColor: '#121214',
                 transform: facingMode === 'user' ? 'scaleX(-1)' : 'none',
                 display: isLive && !capturedUri ? 'block' : 'none',
@@ -316,7 +369,7 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
           <Image
             source={{ uri: capturedUri }}
             style={StyleSheet.absoluteFillObject}
-            resizeMode="contain"
+            resizeMode="cover"
           />
         ) : null}
 
@@ -407,6 +460,18 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
                   </Text>
                 </Pressable>
               </View>
+            )}
+
+            {showNativeBtn && (
+              <Pressable
+                style={({ pressed }) => [styles.nativeBtn, pressed && styles.nativeBtnPressed]}
+                onPress={triggerNativeCameraInput}
+                accessibilityRole="button"
+                accessibilityLabel="Usar cámara del teléfono"
+              >
+                <Ionicons name="camera-outline" size={14} color="#FAF8F5" />
+                <Text style={styles.nativeBtnText}>Usar cámara del teléfono</Text>
+              </Pressable>
             )}
           </View>
         )}
@@ -525,5 +590,25 @@ const styles = StyleSheet.create({
   },
   zoomTextActive: {
     color: '#18181A',
+  },
+  nativeBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(28, 28, 31, 0.68)',
+    borderWidth: 1,
+    borderColor: 'rgba(250, 248, 245, 0.22)',
+  },
+  nativeBtnPressed: {
+    opacity: 0.8,
+  },
+  nativeBtnText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 11.5,
+    color: '#FAF8F5',
   },
 });

@@ -209,6 +209,12 @@ export function QuickLookCameraModal({
           isLive={cameraLive}
           hideSilhouette
           guideLabel="Encuadra tu look para la portada"
+          onNativeCapture={(uri) => {
+            cameraRef.current?.stopCamera();
+            setCameraLive(false);
+            onCapture(uri);
+            onClose();
+          }}
         />
 
         <View style={styles.scrimTop} pointerEvents="none" />
