@@ -122,11 +122,98 @@ export async function fetchDailyRecommendation(params: {
   }
 }
 
+export type ExtractionPhase =
+  | 'checking_queue'
+  | 'queued'
+  | 'uploading'
+  | 'processing'
+  | 'retrying'
+  | 'done';
+
+export interface ExtractionProgressEvent {
+  phase: ExtractionPhase;
+  queuePosition?: number;
+  estimatedWaitSeconds?: number;
+  retryAttempt?: number;
+  maxRetries?: number;
+  countdownSeconds?: number;
+  message?: string;
+}
+
+export interface PhotoQueueStatus {
+  active_jobs: number;
+  queued_jobs: number;
+  max_concurrent?: number;
+  max_queued?: number;
+  is_busy: boolean;
+  estimated_wait_s: number;
+}
+
+export async function fetchPhotoQueueStatus(): Promise<PhotoQueueStatus | null> {
+  if (!API_BASE_URL) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1800);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/photos/queue-status`, {
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as PhotoQueueStatus;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function createAbortError(): Error {
+  const err = new Error('Extraction cancelled by user');
+  err.name = 'AbortError';
+  return err;
+}
+
+async function waitWithCountdown(
+  seconds: number,
+  onTick: (remaining: number) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const total = Math.max(1, Math.round(seconds));
+  for (let remaining = total; remaining >= 1; remaining--) {
+    if (signal?.aborted) throw createAbortError();
+    onTick(remaining);
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, 1000);
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(createAbortError());
+      };
+      if (signal) {
+        if (signal.aborted) {
+          clearTimeout(timer);
+          reject(createAbortError());
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+  }
+}
+
 export async function analyzeOutfitPhoto(
   uri: string,
   filename = 'outfit.jpg',
-  options?: { mode?: 'single' | 'outfit'; slot?: GarmentSlot }
+  options?: {
+    mode?: 'single' | 'outfit';
+    slot?: GarmentSlot;
+    onProgress?: (ev: ExtractionProgressEvent) => void;
+    signal?: AbortSignal;
+  }
 ): Promise<{ candidates: PhotoCandidate[]; provider: string; note: string }> {
+  const onProgress = options?.onProgress;
+  const externalSignal = options?.signal;
   const single = options?.mode === 'single';
   const slot: GarmentSlot = options?.slot ?? 'torso';
   const labelMap: Record<GarmentSlot, string> = {
@@ -162,11 +249,27 @@ export async function analyzeOutfitPhoto(
         ],
     provider: 'offline_fallback',
     note: API_BASE_URL
-      ? 'Backend FastAPI no detectado — guardando sugerencia editable local.'
+      ? 'No pudimos conectar con el estudio IA ahora mismo — guardamos una sugerencia editable local.'
       : 'Vista previa sin backend remoto — puedes editar el nombre y colgar tu prenda en el clóset.',
   };
 
   if (!API_BASE_URL) return fallbackResult;
+
+  if (externalSignal?.aborted) throw createAbortError();
+
+  // Quick non-blocking queue occupancy check before uploading
+  onProgress?.({ phase: 'checking_queue' });
+  const queueStatus = await fetchPhotoQueueStatus();
+  if (externalSignal?.aborted) throw createAbortError();
+
+  if (queueStatus?.is_busy) {
+    onProgress?.({
+      phase: 'queued',
+      queuePosition: queueStatus.queued_jobs + 1,
+      estimatedWaitSeconds: queueStatus.estimated_wait_s || 8,
+      message: 'Los agentes IA están atendiendo otras fotos. Ya guardamos tu turno en la fila.',
+    });
+  }
 
   const form = new FormData();
   if (uri.startsWith('blob:') || uri.startsWith('data:') || uri.startsWith('http')) {
@@ -179,26 +282,121 @@ export async function analyzeOutfitPhoto(
   form.append('mode', options?.mode ?? 'outfit');
   form.append('slot', options?.slot ?? 'torso');
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 55000);
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/photos/analyze`, {
-      method: 'POST',
-      body: form,
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    return {
-      candidates: (data.candidates ?? []).map((c: PhotoCandidate) => ({ ...c, selected: true })),
-      provider: String(data.provider ?? 'local_cutout'),
-      note: String(data.ai_ready_note ?? ''),
-    };
-  } catch {
-    return fallbackResult;
-  } finally {
-    clearTimeout(timeout);
+  const MAX_RETRIES = 3;
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    if (externalSignal?.aborted) throw createAbortError();
+
+    if (!queueStatus?.is_busy || attempt > 1) {
+      onProgress?.({ phase: 'uploading' });
+    }
+
+    const reqController = new AbortController();
+    const onExternalAbort = () => reqController.abort();
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+    const timeout = setTimeout(() => reqController.abort(), 55000);
+
+    try {
+      const uploadingTimer = setTimeout(() => {
+        if (!queueStatus?.is_busy || attempt > 1) {
+          onProgress?.({ phase: 'processing' });
+        }
+      }, 350);
+
+      let res: Response;
+      try {
+        res = await fetch(`${API_BASE_URL}/api/photos/analyze`, {
+          method: 'POST',
+          body: form,
+          signal: reqController.signal,
+        });
+      } finally {
+        clearTimeout(uploadingTimer);
+      }
+
+      if (res.status === 429 || res.status === 503) {
+        let retryAfter = 6;
+        let queuePosition = attempt + 1;
+        let busyMessage = 'Los agentes IA están con alta demanda. Reintentando tu turno automáticamente…';
+        try {
+          const errJson = (await res.json()) as {
+            retry_after_seconds?: number;
+            queue_position?: number;
+            message?: string;
+          };
+          if (typeof errJson.retry_after_seconds === 'number' && errJson.retry_after_seconds > 0) {
+            retryAfter = Math.min(15, Math.max(2, errJson.retry_after_seconds));
+          }
+          if (typeof errJson.queue_position === 'number' && errJson.queue_position > 0) {
+            queuePosition = errJson.queue_position;
+          }
+          if (errJson.message) busyMessage = errJson.message;
+        } catch {
+          const hdr = res.headers.get('retry-after');
+          if (hdr) {
+            const parsed = Number(hdr);
+            if (Number.isFinite(parsed) && parsed > 0) {
+              retryAfter = Math.min(15, Math.max(2, Math.round(parsed)));
+            }
+          }
+        }
+
+        if (attempt < MAX_RETRIES) {
+          await waitWithCountdown(
+            retryAfter,
+            (remaining) => {
+              onProgress?.({
+                phase: 'retrying',
+                retryAttempt: attempt,
+                maxRetries: MAX_RETRIES,
+                countdownSeconds: remaining,
+                queuePosition,
+                estimatedWaitSeconds: remaining,
+                message: busyMessage,
+              });
+            },
+            externalSignal
+          );
+          continue;
+        }
+        return fallbackResult;
+      }
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      onProgress?.({ phase: 'done' });
+      return {
+        candidates: (data.candidates ?? []).map((c: PhotoCandidate) => ({ ...c, selected: true })),
+        provider: String(data.provider ?? 'local_cutout'),
+        note: String(data.ai_ready_note ?? ''),
+      };
+    } catch (err) {
+      if (externalSignal?.aborted || (err instanceof Error && err.name === 'AbortError' && externalSignal?.aborted)) {
+        throw createAbortError();
+      }
+      if (attempt < MAX_RETRIES) {
+        await waitWithCountdown(
+          3,
+          (remaining) => {
+            onProgress?.({
+              phase: 'retrying',
+              retryAttempt: attempt,
+              maxRetries: MAX_RETRIES,
+              countdownSeconds: remaining,
+              message: 'Reconectando con el estudio IA…',
+            });
+          },
+          externalSignal
+        );
+        continue;
+      }
+      return fallbackResult;
+    } finally {
+      clearTimeout(timeout);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    }
   }
+
+  return fallbackResult;
 }
 
 export async function requestAvatarTryOn(

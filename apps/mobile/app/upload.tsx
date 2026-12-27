@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -13,8 +12,15 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  GarmentExtractionLoader,
+  PhotoScanOverlay,
+} from '../src/components/upload/GarmentExtractionLoader';
 import { useApp } from '../src/context/AppContext';
-import { analyzeOutfitPhoto } from '../src/lib/api';
+import {
+  analyzeOutfitPhoto,
+  ExtractionProgressEvent,
+} from '../src/lib/api';
 import { colors, fonts, radii } from '../src/theme/tokens';
 import { GarmentSlot, PhotoCandidate } from '../src/types/models';
 
@@ -35,10 +41,18 @@ export default function UploadScreen() {
   const [selectedSlot, setSelectedSlot] = useState<GarmentSlot>('torso');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [progressEvent, setProgressEvent] = useState<ExtractionProgressEvent | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const [saving, setSaving] = useState(false);
   const [candidates, setCandidates] = useState<PhotoCandidate[]>([]);
   const [provider, setProvider] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const pickImage = async (useCamera: boolean) => {
     try {
@@ -72,16 +86,51 @@ export default function UploadScreen() {
       return;
     }
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setAnalyzing(true);
+    setProgressEvent({ phase: 'checking_queue' });
     setProvider(null);
-    const res = await analyzeOutfitPhoto(photoUri, 'garment.jpg', {
-      mode,
-      slot: selectedSlot,
-    });
-    setCandidates(res.candidates);
-    setProvider(res.provider);
-    setNote(res.note);
+    setCandidates([]);
+    setNote(null);
+
+    try {
+      const res = await analyzeOutfitPhoto(photoUri, 'garment.jpg', {
+        mode,
+        slot: selectedSlot,
+        signal: controller.signal,
+        onProgress: (ev) => {
+          if (abortRef.current === controller) {
+            setProgressEvent(ev);
+          }
+        },
+      });
+      if (abortRef.current !== controller) return;
+      setCandidates(res.candidates);
+      setProvider(res.provider);
+      setNote(res.note);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+      showMessage('Ocurrió un error al procesar la foto');
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setAnalyzing(false);
+        setProgressEvent(null);
+      }
+    }
+  };
+
+  const handleCancelAnalyze = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
     setAnalyzing(false);
+    setProgressEvent(null);
+    showMessage('Análisis cancelado');
   };
 
   const toggleCandidate = (idx: number) => {
@@ -207,50 +256,48 @@ export default function UploadScreen() {
                 <Text style={styles.changePillText}>Cambiar</Text>
               </Pressable>
             )}
-            {analyzing && (
-              <View style={styles.scanOverlay}>
-                <ActivityIndicator color="#FFFFFF" size="large" />
-                <Text style={styles.scanText}>
-                  {mode === 'outfit'
-                    ? 'Detectando prendas y creando recortes de estudio…'
-                    : 'Limpiando prenda en estudio IA…'}
-                </Text>
-              </View>
-            )}
+            {analyzing && <PhotoScanOverlay progressEvent={progressEvent} />}
           </View>
         )}
 
-        <View style={styles.btnRow}>
-          <Pressable style={styles.btnOutline} onPress={() => pickImage(false)}>
-            <Ionicons name="images-outline" size={16} color={colors.textPrimary} />
-            <Text style={styles.btnOutlineText}>Elegir de galería</Text>
-          </Pressable>
-          <Pressable style={styles.btnOutline} onPress={() => pickImage(true)}>
-            <Ionicons name="camera-outline" size={16} color={colors.textPrimary} />
-            <Text style={styles.btnOutlineText}>Tomar foto</Text>
-          </Pressable>
-        </View>
+        {analyzing ? (
+          <GarmentExtractionLoader
+            mode={mode}
+            progressEvent={progressEvent}
+            onCancel={handleCancelAnalyze}
+          />
+        ) : (
+          <>
+            <View style={styles.btnRow}>
+              <Pressable style={styles.btnOutline} onPress={() => pickImage(false)}>
+                <Ionicons name="images-outline" size={16} color={colors.textPrimary} />
+                <Text style={styles.btnOutlineText}>Elegir de galería</Text>
+              </Pressable>
+              <Pressable style={styles.btnOutline} onPress={() => pickImage(true)}>
+                <Ionicons name="camera-outline" size={16} color={colors.textPrimary} />
+                <Text style={styles.btnOutlineText}>Tomar foto</Text>
+              </Pressable>
+            </View>
 
-        <View style={styles.privacyPill}>
-          <Text style={styles.privacyText}>
-            🔒 Tu foto original no se guarda · solo almacenamos tus prendas recortadas en tu clóset privado.
-          </Text>
-        </View>
+            <View style={styles.privacyPill}>
+              <Text style={styles.privacyText}>
+                🔒 Tu foto original no se guarda · solo almacenamos tus prendas recortadas en tu clóset privado.
+              </Text>
+            </View>
 
-        {photoUri && (
-          <Pressable
-            style={[styles.btnAnalyze, analyzing && { opacity: 0.65 }]}
-            onPress={handleAnalyze}
-            disabled={analyzing}
-          >
-            <Text style={styles.btnAnalyzeText}>
-              {analyzing
-                ? 'Procesando…'
-                : mode === 'outfit'
-                  ? '✨ Sacar todas mis prendas'
-                  : '✨ Limpiar prenda'}
-            </Text>
-          </Pressable>
+            {photoUri && (
+              <Pressable
+                style={styles.btnAnalyze}
+                onPress={handleAnalyze}
+              >
+                <Text style={styles.btnAnalyzeText}>
+                  {mode === 'outfit'
+                    ? '✨ Sacar todas mis prendas'
+                    : '✨ Limpiar prenda'}
+                </Text>
+              </Pressable>
+            )}
+          </>
         )}
 
         {candidates.length > 0 && (

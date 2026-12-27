@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from app.config import settings
 from app.services.ai_tryoff import (
+    AIProviderBusyError,
     detect_garments_gemini,
     extract_garment_flux2_tryoff,
     prepare_reference_jpeg,
@@ -298,6 +299,8 @@ class HybridAITryOffExtractor(GarmentExtractor):
             detected_style, items = await detect_garments_gemini(ref_jpeg, mode=mode, preferred_slot=slot)
             if not items:
                 raise ValueError("No garments detected by Gemini")
+        except AIProviderBusyError:
+            raise
         except Exception:
             return await LocalPreviewExtractor().analyze(image_bytes, filename, mode=mode, slot=slot)
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import re
@@ -11,6 +12,31 @@ import httpx
 from PIL import Image, ImageFilter, ImageOps
 
 from app.config import settings
+
+
+class AIProviderBusyError(Exception):
+    """Raised when an upstream AI provider returns 429/503 after retries."""
+
+    def __init__(
+        self,
+        message: str = "Los agentes IA están con alta demanda. Reintentando tu turno automáticamente…",
+        retry_after_seconds: int = 6,
+        provider: str = "ai",
+    ) -> None:
+        super().__init__(message)
+        self.message = message
+        self.retry_after_seconds = retry_after_seconds
+        self.provider = provider
+
+
+def _parse_retry_after(raw: str | None, fallback: float) -> float:
+    if raw:
+        try:
+            val = float(raw.strip())
+            return max(2.0, min(8.0, val))
+        except ValueError:
+            pass
+    return fallback
 
 VALID_CATEGORIES = {"Tops", "Abrigos", "Inferiores", "Vestidos", "Calzado", "Accesorios"}
 VALID_SLOTS = {"outer", "torso", "legs", "dress", "shoes", "bag"}
@@ -275,13 +301,24 @@ async def detect_garments_gemini(
     }
 
     async with httpx.AsyncClient(timeout=25.0) as client:
-        resp = await client.post(
-            url,
-            headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
-            json=payload,
-        )
-        resp.raise_for_status()
-        data = resp.json()
+        data: dict[str, Any] = {}
+        backoffs = (2.0, 4.0)
+        for attempt in range(3):
+            resp = await client.post(
+                url,
+                headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"},
+                json=payload,
+            )
+            if resp.status_code in (429, 503):
+                if attempt < 2:
+                    wait_s = _parse_retry_after(resp.headers.get("retry-after"), backoffs[attempt])
+                    await asyncio.sleep(wait_s)
+                    continue
+                retry_s = int(round(_parse_retry_after(resp.headers.get("retry-after"), 6.0)))
+                raise AIProviderBusyError(retry_after_seconds=retry_s, provider="gemini")
+            resp.raise_for_status()
+            data = resp.json()
+            break
 
     text = (
         data.get("candidates", [{}])[0]
@@ -331,13 +368,19 @@ async def extract_garment_flux2_tryoff(
     prompt = _build_tryoff_prompt(item)
 
     try:
-        resp = await client.post(
-            url,
-            headers={"Authorization": f"Bearer {settings.cf_api_token}"},
-            data={"prompt": prompt, "width": "512", "height": "512"},
-            files={"input_image_0": ("ref.jpg", ref_jpeg, "image/jpeg")},
-        )
-        if resp.status_code != 200:
+        resp = None
+        for attempt in range(2):
+            resp = await client.post(
+                url,
+                headers={"Authorization": f"Bearer {settings.cf_api_token}"},
+                data={"prompt": prompt, "width": "512", "height": "512"},
+                files={"input_image_0": ("ref.jpg", ref_jpeg, "image/jpeg")},
+            )
+            if resp.status_code in (429, 503) and attempt == 0:
+                await asyncio.sleep(2.2)
+                continue
+            break
+        if resp is None or resp.status_code != 200:
             return None
         ctype = resp.headers.get("content-type", "")
         if "json" in ctype:
