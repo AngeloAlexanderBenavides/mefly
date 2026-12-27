@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { LOGO_CLEAN, resolveAvatarLook } from '../../lib/fashionAssets';
+import { LOGO_CLEAN } from '../../lib/fashionAssets';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { MagazineLookData, resolveGarmentCutout } from './magazineTypes';
 
@@ -12,7 +12,6 @@ interface Props {
 
 export function TemplateStudioTable({ look, photoUri }: Props) {
   const pieces = look.items.slice(0, 4);
-  const bgSource = photoUri ? { uri: photoUri } : resolveAvatarLook(look.styleLabel);
 
   return (
     <View style={styles.root}>
@@ -39,7 +38,34 @@ export function TemplateStudioTable({ look, photoUri }: Props) {
 
         <View style={styles.frameWrap}>
           <View style={styles.photoFrame}>
-            <Image source={bgSource} style={styles.photo} resizeMode="cover" />
+            {photoUri ? (
+              <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" />
+            ) : (
+              <View style={styles.moodboardInner}>
+                {pieces.length === 0 ? (
+                  <Text style={styles.emptyText}>Sube tu ropa</Text>
+                ) : (
+                  <View style={styles.moodboardGrid}>
+                    {pieces.slice(0, 3).map((g, i) => (
+                      <View
+                        key={g.id}
+                        style={[
+                          styles.moodPiece,
+                          pieces.length === 1 && styles.moodPieceSingle,
+                          pieces.length >= 2 && i === 0 && styles.moodPieceTop,
+                        ]}
+                      >
+                        <Image
+                          source={resolveGarmentCutout(g)}
+                          style={styles.moodImg}
+                          resizeMode="contain"
+                        />
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{look.styleLabel.toUpperCase()}</Text>
             </View>
@@ -112,13 +138,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   photoFrame: {
-    width: '58%',
-    aspectRatio: 0.76,
+    width: '62%',
+    aspectRatio: 0.78,
     borderRadius: 14,
     overflow: 'hidden',
     borderWidth: 5,
     borderColor: colors.bgCanvas,
-    backgroundColor: colors.bgSurface,
+    backgroundColor: '#F6F1EA',
     shadowColor: '#18181A',
     shadowOpacity: 0.16,
     shadowRadius: 24,
@@ -129,6 +155,47 @@ const styles = StyleSheet.create({
   photo: {
     width: '100%',
     height: '100%',
+  },
+  moodboardInner: {
+    flex: 1,
+    padding: 8,
+    paddingBottom: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F6F1EA',
+  },
+  moodboardGrid: {
+    flex: 1,
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moodPiece: {
+    width: '46%',
+    height: '45%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...cutoutShadow,
+  },
+  moodPieceSingle: {
+    width: '90%',
+    height: '90%',
+  },
+  moodPieceTop: {
+    width: '86%',
+    height: '52%',
+  },
+  moodImg: {
+    width: '100%',
+    height: '100%',
+  },
+  emptyText: {
+    fontFamily: fonts.editorialItalic,
+    fontSize: 15,
+    color: colors.textSecondary,
   },
   badge: {
     position: 'absolute',

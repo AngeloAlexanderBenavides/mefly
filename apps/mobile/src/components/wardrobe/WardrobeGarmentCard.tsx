@@ -46,11 +46,15 @@ export function WardrobeGarmentCard({
       <View style={[styles.media, compact && styles.mediaCompact]}>
         <Image source={source} style={styles.image} resizeMode="contain" />
 
-        {!compact && isLowUse && (
+        {!compact && garment.laundryStatus === 'laundry' ? (
+          <View style={styles.laundryBadge} pointerEvents="none">
+            <Text style={styles.laundryText}>Lavandería</Text>
+          </View>
+        ) : !compact && isLowUse ? (
           <View style={styles.lowUseBadge} pointerEvents="none">
             <Text style={styles.lowUseText}>Poco uso</Text>
           </View>
-        )}
+        ) : null}
 
         <Pressable
           style={[styles.favBtn, compact && styles.favBtnCompact, isFav && styles.favBtnActive]}
@@ -139,6 +143,22 @@ const styles = StyleSheet.create({
     fontFamily: fonts.uiSemiBold,
     fontSize: 9.5,
     color: colors.accentPrimary,
+  },
+  laundryBadge: {
+    position: 'absolute',
+    top: 9,
+    left: 9,
+    paddingVertical: 2,
+    paddingHorizontal: 7,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(240, 221, 216, 0.94)',
+    borderWidth: 1,
+    borderColor: colors.accentPrimary,
+  },
+  laundryText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 9.5,
+    color: colors.accentPrimaryHover,
   },
   favBtn: {
     position: 'absolute',

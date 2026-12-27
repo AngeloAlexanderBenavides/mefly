@@ -12,6 +12,10 @@ export type SwipeLane = 'outer' | 'torso' | 'legs' | 'shoes' | 'bag';
 
 export type OutfitKind = 'idea' | 'ootd' | 'suggestion';
 
+export type LaundryStatus = 'clean' | 'laundry';
+
+export type GarmentSeason = 'all' | 'warm' | 'mild' | 'cold';
+
 export interface Garment {
   id: string;
   name: string;
@@ -25,6 +29,10 @@ export interface Garment {
   styleTags: string[];
   wearCount: number;
   isFavorite?: boolean;
+  laundryStatus?: LaundryStatus;
+  season?: GarmentSeason;
+  brand?: string;
+  notes?: string;
   imageUrl?: string | null;
   storagePath?: string | null;
   sourcePhotoId?: string | null;

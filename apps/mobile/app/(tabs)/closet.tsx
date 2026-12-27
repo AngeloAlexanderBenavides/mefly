@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   LayoutChangeEvent,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,8 +9,8 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { GarmentQuickSheet } from '../../src/components/wardrobe/GarmentQuickSheet';
 import { WardrobeGarmentCard } from '../../src/components/wardrobe/WardrobeGarmentCard';
 import {
   WardrobeFilter,
@@ -17,8 +18,7 @@ import {
 } from '../../src/components/wardrobe/WardrobeHeader';
 import { SortMode, WardrobeSortBar } from '../../src/components/wardrobe/WardrobeSortBar';
 import { useApp } from '../../src/context/AppContext';
-import { colors, fonts } from '../../src/theme/tokens';
-import type { Garment } from '../../src/types/models';
+import { colors, fonts, radii } from '../../src/theme/tokens';
 
 const GRID_PADDING = 16;
 
@@ -29,7 +29,6 @@ export default function ClosetScreen() {
     garments,
     equipped,
     equipGarment,
-    deleteGarment,
     toggleFavoriteGarment,
   } = useApp();
 
@@ -37,8 +36,12 @@ export default function ClosetScreen() {
   const [query, setQuery] = useState('');
   const [cols, setCols] = useState<2 | 3>(2);
   const [sortMode, setSortMode] = useState<SortMode>('recent');
-  const [selectedGarmentId, setSelectedGarmentId] = useState<string | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>(windowWidth);
+
+  const realPhotoCount = useMemo(
+    () => garments.filter((g) => g.source === 'photo').length,
+    [garments]
+  );
 
   const equippedIds = useMemo(
     () => new Set(Object.values(equipped).filter((id): id is string => Boolean(id))),
@@ -75,11 +78,6 @@ export default function ClosetScreen() {
     return list;
   }, [garments, activeFilter, query, sortMode]);
 
-  const selectedGarment: Garment | null = useMemo(
-    () => (selectedGarmentId ? garments.find((g) => g.id === selectedGarmentId) ?? null : null),
-    [garments, selectedGarmentId]
-  );
-
   const gap = cols === 3 ? 9 : 12;
   const availableWidth = Math.max(0, containerWidth - GRID_PADDING * 2);
   const cardWidth = Math.floor((availableWidth - gap * (cols - 1)) / cols);
@@ -97,13 +95,11 @@ export default function ClosetScreen() {
 
   const handleEquipAndGo = (garmentId: string) => {
     equipGarment(garmentId);
-    setSelectedGarmentId(null);
     router.push('/(tabs)');
   };
 
-  const handleDeleteFromSheet = async (garmentId: string) => {
-    setSelectedGarmentId(null);
-    await deleteGarment(garmentId);
+  const handleOpenDetail = (garmentId: string) => {
+    router.push(`/garment/${garmentId}`);
   };
 
   return (
@@ -125,6 +121,28 @@ export default function ClosetScreen() {
         />
 
         <View>
+          {realPhotoCount < 3 && (
+            <Pressable
+              style={styles.uploadBanner}
+              onPress={() => router.push('/upload')}
+            >
+              <View style={styles.uploadBannerIcon}>
+                <Ionicons name="sparkles-outline" size={18} color={colors.accentPrimaryHover} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.uploadBannerTitle}>Arma tu armario real</Text>
+                <Text style={styles.uploadBannerSub}>
+                  {realPhotoCount === 0
+                    ? 'Tienes 3 básicos de ejemplo · sube 1 foto y sacamos toda tu ropa.'
+                    : `Llevas ${realPhotoCount} ${realPhotoCount === 1 ? 'prenda real' : 'prendas reales'} · sube otra foto para más combinaciones.`}
+                </Text>
+              </View>
+              <View style={styles.uploadBannerBtn}>
+                <Text style={styles.uploadBannerBtnText}>+ Subir</Text>
+              </View>
+            </Pressable>
+          )}
+
           <WardrobeSortBar
             activeFilter={activeFilter}
             sortMode={sortMode}
@@ -151,7 +169,7 @@ export default function ClosetScreen() {
                   cols={cols}
                   cardWidth={cardWidth}
                   isEquipped={equippedIds.has(g.id)}
-                  onPress={() => setSelectedGarmentId(g.id)}
+                  onPress={() => handleOpenDetail(g.id)}
                   onTryOn={() => handleEquipAndGo(g.id)}
                   onToggleFavorite={() => toggleFavoriteGarment(g.id)}
                 />
@@ -160,16 +178,6 @@ export default function ClosetScreen() {
           )}
         </View>
       </ScrollView>
-
-      <GarmentQuickSheet
-        garment={selectedGarment}
-        allGarments={garments}
-        isEquipped={selectedGarment ? equippedIds.has(selectedGarment.id) : false}
-        onClose={() => setSelectedGarmentId(null)}
-        onEquip={handleEquipAndGo}
-        onToggleFavorite={toggleFavoriteGarment}
-        onDelete={handleDeleteFromSheet}
-      />
     </SafeAreaView>
   );
 }
@@ -186,6 +194,51 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     paddingHorizontal: GRID_PADDING,
+  },
+  uploadBanner: {
+    marginHorizontal: GRID_PADDING,
+    marginTop: 6,
+    marginBottom: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentPrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  uploadBannerIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.surfacePure,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  uploadBannerTitle: {
+    fontFamily: fonts.uiBold,
+    fontSize: 12.5,
+    color: colors.textPrimary,
+  },
+  uploadBannerSub: {
+    fontFamily: fonts.ui,
+    fontSize: 11,
+    lineHeight: 15,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  uploadBannerBtn: {
+    backgroundColor: colors.textPrimary,
+    borderRadius: radii.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  uploadBannerBtnText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 11.5,
+    color: colors.surfacePure,
   },
   emptyState: {
     alignItems: 'center',

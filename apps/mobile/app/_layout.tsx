@@ -49,6 +49,7 @@ function RootNavigator() {
         <Stack.Screen name="auth" options={{ presentation: 'modal' }} />
         <Stack.Screen name="upload" options={{ presentation: 'modal' }} />
         <Stack.Screen name="share" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="garment/[id]" />
       </Stack>
 
       {statusMessage ? (

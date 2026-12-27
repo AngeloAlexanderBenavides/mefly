@@ -231,6 +231,12 @@ export default function UploadScreen() {
           </Pressable>
         </View>
 
+        <View style={styles.privacyPill}>
+          <Text style={styles.privacyText}>
+            🔒 Tu foto original no se guarda · solo almacenamos tus prendas recortadas en tu clóset privado.
+          </Text>
+        </View>
+
         {photoUri && (
           <Pressable
             style={[styles.btnAnalyze, analyzing && { opacity: 0.65 }]}
@@ -454,6 +460,22 @@ const styles = StyleSheet.create({
   },
 
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  privacyPill: {
+    marginTop: 10,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  privacyText: {
+    fontFamily: fonts.uiMedium,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
   btnOutline: {
     flex: 1,
     flexDirection: 'row',

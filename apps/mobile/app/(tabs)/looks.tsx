@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,7 +19,7 @@ import type {
   MagazineTemplate,
 } from '../../src/components/magazine/magazineTypes';
 import { useApp } from '../../src/context/AppContext';
-import { colors } from '../../src/theme/tokens';
+import { colors, fonts } from '../../src/theme/tokens';
 import type { Garment, Outfit } from '../../src/types/models';
 
 const DOWS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -33,6 +33,7 @@ export default function LooksScreen() {
     outfits,
     wearLogs,
     loggedDays,
+    equipped,
     weather,
     toggleFavoriteOutfit,
     tryOutfitOnAvatar,
@@ -92,9 +93,17 @@ export default function LooksScreen() {
   }, [wearLogs, selectedIso, outfits]);
 
   const buildMagazineLook = (outfit: Outfit, dayMeta: WeekDayItem): MagazineLookData => {
-    const items = outfit.itemIds
+    let items = outfit.itemIds
       .map((id) => garmentById.get(id))
       .filter((g): g is Garment => Boolean(g));
+    // Never show "0 prendas": fallback to currently equipped items or available garments
+    if (items.length === 0) {
+      const equippedItems = Object.values(equipped)
+        .filter((id): id is string => Boolean(id))
+        .map((id) => garmentById.get(id))
+        .filter((g): g is Garment => Boolean(g));
+      items = equippedItems.length > 0 ? equippedItems : garments.slice(0, 4);
+    }
     const issueNum = Math.max(1, outfits.findIndex((o) => o.id === outfit.id) + 1);
     return {
       title: dayMeta.isToday && !outfit.title.startsWith('Hoy')
@@ -111,7 +120,7 @@ export default function LooksScreen() {
 
   const activeMagazineLook = useMemo(
     () => (activeOutfit ? buildMagazineLook(activeOutfit, selectedDay) : null),
-    [activeOutfit, selectedDay, garmentById, outfits, weather, profile]
+    [activeOutfit, selectedDay, garmentById, equipped, garments, outfits, weather, profile]
   );
 
   const loggedCount = useMemo(
@@ -165,6 +174,9 @@ export default function LooksScreen() {
         <LooksSegmentedHeader activeTab={subTab} onChangeTab={setSubTab} />
 
         <View>
+          <Text style={styles.introHint}>
+            Registra qué usaste cada día y crea tarjetas con tus prendas reales (puedes sumar tu selfie si quieres).
+          </Text>
           {subTab === 'calendar' ? (
             <>
               <OotdCalendarHeader
@@ -233,5 +245,14 @@ const styles = StyleSheet.create({
   },
   scroll: {
     paddingBottom: 108,
+  },
+  introHint: {
+    fontFamily: fonts.ui,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: colors.textSecondary,
+    paddingHorizontal: 18,
+    paddingTop: 2,
+    paddingBottom: 8,
   },
 });

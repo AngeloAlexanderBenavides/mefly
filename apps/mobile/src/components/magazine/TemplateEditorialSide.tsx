@@ -1,7 +1,6 @@
 import React from 'react';
 import { Image, Platform, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { resolveAvatarLook } from '../../lib/fashionAssets';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { MagazineLookData, resolveGarmentCutout } from './magazineTypes';
 
@@ -12,7 +11,6 @@ interface Props {
 
 export function TemplateEditorialSide({ look, photoUri }: Props) {
   const pieces = look.items.slice(0, 4);
-  const bgSource = photoUri ? { uri: photoUri } : resolveAvatarLook(look.styleLabel);
   const totalLabel = `${look.items.length} ${look.items.length === 1 ? 'prenda' : 'prendas'}`;
 
   const webGlass =
@@ -24,20 +22,35 @@ export function TemplateEditorialSide({ look, photoUri }: Props) {
       : undefined;
 
   return (
-    <View style={styles.root}>
-      <Image source={bgSource} style={styles.bgPhoto} resizeMode="cover" />
-
-      <View style={styles.scrimTop} pointerEvents="none">
-        <Svg width="100%" height="100%" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="magEdTop" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0%" stopColor="#18181A" stopOpacity="0.28" />
-              <Stop offset="100%" stopColor="#18181A" stopOpacity="0" />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill="url(#magEdTop)" />
-        </Svg>
-      </View>
+    <View style={[styles.root, !photoUri && styles.parchmentRoot]}>
+      {photoUri ? (
+        <>
+          <Image source={{ uri: photoUri }} style={styles.bgPhoto} resizeMode="cover" />
+          <View style={styles.scrimTop} pointerEvents="none">
+            <Svg width="100%" height="100%" preserveAspectRatio="none">
+              <Defs>
+                <LinearGradient id="magEdTop" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0%" stopColor="#18181A" stopOpacity="0.28" />
+                  <Stop offset="100%" stopColor="#18181A" stopOpacity="0" />
+                </LinearGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill="url(#magEdTop)" />
+            </Svg>
+          </View>
+        </>
+      ) : (
+        <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+          <Svg width="100%" height="100%" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="magEdParchment" x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0%" stopColor="#EFE8DC" />
+                <Stop offset="100%" stopColor="#E4DACB" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#magEdParchment)" />
+          </Svg>
+        </View>
+      )}
 
       <View style={styles.content}>
         <View style={styles.topPills}>
@@ -60,20 +73,27 @@ export function TemplateEditorialSide({ look, photoUri }: Props) {
             <Text style={styles.edVal}>{totalLabel}</Text>
 
             <View style={styles.edList}>
-              {pieces.map((g, i) => (
-                <Text key={g.id} style={styles.edListItem} numberOfLines={1}>
-                  <Text style={styles.edListNum}>{`0${i + 1} `}</Text>
-                  {g.name}
-                </Text>
-              ))}
+              {pieces.length === 0 ? (
+                <Text style={styles.edListItem}>Sube tu ropa para ver tus piezas aquí</Text>
+              ) : (
+                pieces.map((g, i) => (
+                  <Text key={g.id} style={styles.edListItem} numberOfLines={1}>
+                    <Text style={styles.edListNum}>{`0${i + 1} `}</Text>
+                    {g.name}
+                  </Text>
+                ))
+              )}
             </View>
 
             <Text style={styles.edBrand}>me Fly · revista diaria</Text>
           </View>
 
-          <View style={styles.verticalCutouts}>
+          <View style={[styles.verticalCutouts, !photoUri && styles.verticalCutoutsLarge]}>
             {pieces.map((g) => (
-              <View key={g.id} style={styles.vCutout}>
+              <View
+                key={g.id}
+                style={[styles.vCutout, !photoUri && styles.vCutoutLarge]}
+              >
                 <Image
                   source={resolveGarmentCutout(g)}
                   style={styles.vImg}
@@ -90,10 +110,10 @@ export function TemplateEditorialSide({ look, photoUri }: Props) {
 
 const cutoutShadow =
   Platform.OS === 'web'
-    ? ({ filter: 'drop-shadow(0 8px 12px rgba(0, 0, 0, 0.32))' } as object)
+    ? ({ filter: 'drop-shadow(0 8px 12px rgba(24, 24, 26, 0.22))' } as object)
     : {
         shadowColor: '#000000',
-        shadowOpacity: 0.28,
+        shadowOpacity: 0.22,
         shadowRadius: 8,
         shadowOffset: { width: 0, height: 6 },
       };
@@ -103,6 +123,9 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
     backgroundColor: '#C4B6A4',
+  },
+  parchmentRoot: {
+    backgroundColor: '#EFE8DC',
   },
   bgPhoto: {
     ...StyleSheet.absoluteFillObject,
@@ -140,14 +163,16 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   bodyRow: {
+    flex: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
     gap: 10,
+    paddingTop: 12,
   },
   editorialCol: {
-    width: '58%',
-    backgroundColor: 'rgba(250, 248, 245, 0.92)',
+    width: '54%',
+    backgroundColor: 'rgba(250, 248, 245, 0.94)',
     borderWidth: 1,
     borderColor: 'rgba(216, 204, 188, 0.85)',
     borderRadius: 18,
@@ -155,7 +180,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 11,
     shadowColor: '#18181A',
-    shadowOpacity: 0.14,
+    shadowOpacity: 0.12,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 10 },
     elevation: 6,
@@ -202,12 +227,27 @@ const styles = StyleSheet.create({
     gap: 6,
     width: 60,
   },
+  verticalCutoutsLarge: {
+    flex: 1,
+    width: undefined,
+    justifyContent: 'center',
+    gap: 10,
+  },
   vCutout: {
     width: 54,
     height: 54,
     alignItems: 'center',
     justifyContent: 'center',
     ...cutoutShadow,
+  },
+  vCutoutLarge: {
+    width: 92,
+    height: 82,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.56)',
+    borderWidth: 1,
+    borderColor: 'rgba(216, 204, 188, 0.65)',
+    padding: 6,
   },
   vImg: {
     width: '100%',

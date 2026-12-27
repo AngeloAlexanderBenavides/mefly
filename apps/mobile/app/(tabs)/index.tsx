@@ -6,6 +6,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ClosetStage } from '../../src/components/ClosetStage';
 import { FlatlayCollage } from '../../src/components/FlatlayCollage';
 import { GarmentIllustration } from '../../src/components/GarmentIllustration';
+import {
+  GettingStartedCard,
+  HowItWorksModal,
+} from '../../src/components/HowItWorksSheet';
 import { useApp } from '../../src/context/AppContext';
 import { LOGO_CLEAN } from '../../src/lib/fashionAssets';
 import { MOOD_OPTIONS } from '../../src/lib/starterCloset';
@@ -16,11 +20,13 @@ export default function HomeScreen() {
   const router = useRouter();
   const [selectedZone, setSelectedZone] = useState<SwipeLane>('torso');
   const [choreographyKey, setChoreographyKey] = useState(0);
+  const [showGuide, setShowGuide] = useState(false);
   const {
     profile,
     garments,
     outfits,
     wearLogs,
+    loggedDays,
     equipped,
     lockedSlots,
     mood,
@@ -33,6 +39,12 @@ export default function HomeScreen() {
     refreshWeather,
     showMessage,
   } = useApp();
+
+  const realPhotoCount = useMemo(
+    () => garments.filter((g) => g.source === 'photo').length,
+    [garments]
+  );
+  const hasLoggedLook = loggedDays.length > 0;
 
   const equippedGarments = useMemo(() => {
     return Object.values(equipped)
@@ -97,6 +109,13 @@ export default function HomeScreen() {
             </Pressable>
             <Pressable
               style={styles.iconBtn}
+              onPress={() => setShowGuide(true)}
+              accessibilityLabel="Cómo funciona me Fly"
+            >
+              <Ionicons name="help-circle-outline" size={21} color={colors.textPrimary} />
+            </Pressable>
+            <Pressable
+              style={styles.iconBtn}
               onPress={() => showMessage(`${weather.current.icon} ${weather.current.temp_c}°C: ${weather.whisper}`)}
               accessibilityLabel="Notificaciones"
             >
@@ -115,6 +134,15 @@ export default function HomeScreen() {
             </Pressable>
           )}
         </View>
+
+        {/* Compact 3-Step Getting Started Guide */}
+        <GettingStartedCard
+          hasRealGarments={realPhotoCount > 0}
+          hasLoggedLook={hasLoggedLook}
+          onPressUpload={() => router.push('/upload')}
+          onPressOpenGuide={() => setShowGuide(true)}
+          onPressLooks={() => router.push('/(tabs)/looks')}
+        />
 
         {/* Occasion / Mood Selector Strip */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.moodStrip}>
@@ -164,6 +192,14 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
+        {realPhotoCount === 0 && (
+          <Pressable onPress={() => router.push('/upload')} style={styles.starterHintWrap}>
+            <Text style={styles.starterHintText}>
+              Ahora ves 3 prendas de ejemplo · toca <Text style={styles.starterHintBold}>+ abajo</Text> para subir tu ropa real
+            </Text>
+          </Pressable>
+        )}
+
         {/* Equipped Garments with Lock Toggle */}
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>Prendas de este look</Text>
@@ -181,11 +217,7 @@ export default function HomeScreen() {
               <Pressable
                 key={g.id}
                 style={[styles.eqCard, isLocked && styles.eqCardLocked]}
-                onPress={() => {
-                  if (canLock) {
-                    setSelectedZone(laneKey);
-                  }
-                }}
+                onPress={() => router.push(`/garment/${g.id}`)}
               >
                 {canLock && (
                   <Pressable
@@ -242,6 +274,15 @@ export default function HomeScreen() {
           ))}
         </ScrollView>
       </ScrollView>
+
+      <HowItWorksModal
+        visible={showGuide}
+        onClose={() => setShowGuide(false)}
+        onGoUpload={() => {
+          setShowGuide(false);
+          router.push('/upload');
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -383,6 +424,17 @@ const styles = StyleSheet.create({
   btnPrimaryText: { fontFamily: fonts.uiSemiBold, fontSize: 13, color: colors.textInverse },
   btnAccent: { flex: 0.78, backgroundColor: colors.accentPrimary },
   btnAccentText: { fontFamily: fonts.uiSemiBold, fontSize: 13, color: '#FFFFFF' },
+  starterHintWrap: { paddingHorizontal: 18, paddingTop: 8 },
+  starterHintText: {
+    fontFamily: fonts.ui,
+    fontSize: 11.5,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  starterHintBold: {
+    fontFamily: fonts.uiBold,
+    color: colors.accentPrimaryHover,
+  },
 
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, marginTop: 22, marginBottom: 10 },
   sectionTitle: { fontFamily: fonts.editorial, fontSize: 19, color: colors.textPrimary },
