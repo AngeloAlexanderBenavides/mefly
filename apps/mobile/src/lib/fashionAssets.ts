@@ -13,14 +13,7 @@ export const AVATAR_LOOKS: Record<string, ImageSourcePropType> = {
   Streetwear: require('../../assets/fashion/avatar-casual.webp'),
 };
 
-export const AVATAR_LOOK_SEQUENCE = [
-  { key: 'Casual Chic', title: 'Casual Chic', subtitle: 'Blazer camel, wide-leg & tenis' },
-  { key: 'Oficina', title: 'Oficina', subtitle: 'Sastrería suave & mocasines' },
-  { key: 'Minimalista', title: 'Minimalista', subtitle: 'Punto a rayas & denim claro' },
-  { key: 'Noche', title: 'Noche', subtitle: 'Vestido negro con lazo & botas' },
-] as const;
-
-export const GARMENT_IMAGES: Record<string, ImageSourcePropType> = {
+const GARMENT_IMAGES: Record<string, ImageSourcePropType> = {
   top_white: require('../../assets/fashion/layers/knit_stripe.webp'),
   knit_stripe: require('../../assets/fashion/layers/knit_stripe.webp'),
   blazer_camel: require('../../assets/fashion/item-blazer-camel.webp'),
@@ -33,7 +26,7 @@ export const GARMENT_IMAGES: Record<string, ImageSourcePropType> = {
   bag_shoulder: require('../../assets/fashion/item-bag-shoulder.webp'),
 };
 
-export const GARMENT_LAYERS: Record<string, ImageSourcePropType> = {
+const GARMENT_LAYERS: Record<string, ImageSourcePropType> = {
   top_white: require('../../assets/fashion/layers/knit_stripe.webp'),
   knit_stripe: require('../../assets/fashion/layers/knit_stripe.webp'),
   blazer_camel: require('../../assets/fashion/layers/blazer_camel.webp'),
@@ -52,9 +45,4 @@ export function resolveGarmentImage(svgKey: string): ImageSourcePropType {
 
 export function resolveGarmentLayer(svgKey: string): ImageSourcePropType {
   return GARMENT_LAYERS[svgKey] ?? GARMENT_LAYERS.top_white;
-}
-
-export function resolveAvatarLook(mood: string, hasDress = false): ImageSourcePropType {
-  if (hasDress) return AVATAR_LOOKS.Noche;
-  return AVATAR_LOOKS[mood] ?? AVATAR_LOOKS['Casual Chic'];
 }

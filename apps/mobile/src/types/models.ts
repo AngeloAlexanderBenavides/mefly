@@ -102,14 +102,6 @@ export interface PhotoCandidate {
   selected?: boolean;
 }
 
-export interface TryOnResult {
-  image_data_url: string;
-  provider: string;
-  ai_vton: boolean;
-  cached: boolean;
-  note: string;
-}
-
 export interface OnboardingAnswers {
   archetype: string;
   country?: string;

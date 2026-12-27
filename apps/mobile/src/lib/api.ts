@@ -1,4 +1,4 @@
-import { CityPreset, EquippedMap, Garment, GarmentSlot, PhotoCandidate, PublicProfileData, TryOnResult, WeatherData } from '../types/models';
+import { CityPreset, EquippedMap, Garment, GarmentSlot, PhotoCandidate, PublicProfileData, WeatherData } from '../types/models';
 import { buildDefaultWeather } from './starterCloset';
 
 const EXPLICIT_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/$/, '');
@@ -397,38 +397,6 @@ export async function analyzeOutfitPhoto(
   }
 
   return fallbackResult;
-}
-
-export async function requestAvatarTryOn(
-  items: Garment[],
-  mood: string
-): Promise<TryOnResult | null> {
-  if (!API_BASE_URL) return null;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 35000);
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/avatar/try-on`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        mood,
-        items: items.map((g) => ({
-          id: g.id,
-          slot: g.slot,
-          name: g.name,
-          svg_key: g.svgKey,
-          image_data_url: g.imageUrl && g.imageUrl.startsWith('data:image/') ? g.imageUrl : null,
-        })),
-      }),
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as TryOnResult;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
 }
 
 export async function fetchPublicProfile(slug: string): Promise<PublicProfileData | null> {
