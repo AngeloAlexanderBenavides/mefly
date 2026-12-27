@@ -1,165 +1,336 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { writeHomeTourState } from '../../src/components/HomeSpotlightTour';
+import { EditAccountSheet } from '../../src/components/profile/EditAccountSheet';
+import { EditCitySheet } from '../../src/components/profile/EditCitySheet';
+import { EditStyleRoutineSheet } from '../../src/components/profile/EditStyleRoutineSheet';
+import { PrivacyTermsSheet } from '../../src/components/profile/PrivacyTermsSheet';
+import { ProfileIdentityCard } from '../../src/components/profile/ProfileIdentityCard';
+import { ProfileSettingsTab } from '../../src/components/profile/ProfileSettingsTab';
+import { ProfileShareModal } from '../../src/components/profile/ProfileShareModal';
+import { ProfileShowcaseTab } from '../../src/components/profile/ProfileShowcaseTab';
 import { useApp } from '../../src/context/AppContext';
-import { findCountryByCity, findCountryByName } from '../../src/lib/locations';
 import { colors, fonts, radii } from '../../src/theme/tokens';
+
+type ProfileTab = 'showcase' | 'settings';
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { profile, garments, outfits, wearLogs, isSupabaseReady, updateCity, signOut } = useApp();
-  const activeCountry = profile?.country
-    ? findCountryByName(profile.country)
-    : findCountryByCity(profile?.city.name);
+  const {
+    profile,
+    garments,
+    outfits,
+    wearLogs,
+    loggedDays,
+    tryOutfitOnAvatar,
+    toggleReminder,
+    updateProfileIdentity,
+    updateProfileAvatar,
+    signOut,
+    showMessage,
+  } = useApp();
 
-  const firstName =
-    (profile?.firstName || profile?.displayName || '').trim().split(/\s+/)[0] || 'Invitada';
-  const greeting = firstName.toLowerCase() === 'invitada' ? 'Hola' : `Hola, ${firstName}`;
+  const [activeTab, setActiveTab] = useState<ProfileTab>('showcase');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const [styleSheetOpen, setStyleSheetOpen] = useState(false);
+  const [citySheetOpen, setCitySheetOpen] = useState(false);
+  const [accountSheetOpen, setAccountSheetOpen] = useState(false);
+  const [privacySheetOpen, setPrivacySheetOpen] = useState(false);
+
+  if (!profile) return null;
+
+  const ootdDaysCount =
+    loggedDays.length > 0 ? loggedDays.length : Object.keys(wearLogs).length;
+
+  const handlePickAvatar = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showMessage('Necesitamos permiso para abrir tus fotos');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.72,
+        base64: true,
+      });
+      if (res.canceled || !res.assets[0]) return;
+      setUploadingAvatar(true);
+      try {
+        await updateProfileAvatar(res.assets[0].uri, res.assets[0].base64);
+      } finally {
+        setUploadingAvatar(false);
+      }
+    } catch {
+      showMessage('No se pudo cargar la foto seleccionada');
+    }
+  };
+
+  const handleSelectOutfit = (outfitId: string) => {
+    tryOutfitOnAvatar(outfitId);
+    router.push('/(tabs)');
+  };
+
+  const handleOpenGuide = async () => {
+    await writeHomeTourState({ status: 'active', step: 0 });
+    router.push('/(tabs)');
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.head}>
-          <Text style={styles.title}>Perfil</Text>
-          <View style={[styles.statusBadge, !profile?.isGuest && styles.statusCloud]}>
-            <Text style={[styles.statusText, !profile?.isGuest && styles.statusTextCloud]}>
-              {!profile?.isGuest ? 'Supabase activo' : isSupabaseReady ? 'Modo local' : 'Listo para Supabase'}
+      <View style={styles.topbar}>
+        <Text style={styles.title}>Perfil</Text>
+        <View style={styles.topbarActions}>
+          <Pressable
+            style={styles.iconBtn}
+            onPress={() => setShareOpen(true)}
+            accessibilityLabel="Compartir perfil"
+            accessibilityRole="button"
+          >
+            <Ionicons name="share-outline" size={18} color={colors.textPrimary} />
+          </Pressable>
+          <Pressable
+            style={[
+              styles.iconBtn,
+              activeTab === 'settings' && styles.iconBtnActive,
+            ]}
+            onPress={() =>
+              setActiveTab((prev) =>
+                prev === 'settings' ? 'showcase' : 'settings'
+              )
+            }
+            accessibilityLabel="Configuración"
+            accessibilityRole="button"
+          >
+            <Ionicons
+              name="settings-outline"
+              size={18}
+              color={
+                activeTab === 'settings'
+                  ? colors.accentPrimaryHover
+                  : colors.textPrimary
+              }
+            />
+          </Pressable>
+        </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+      >
+        <ProfileIdentityCard
+          profile={profile}
+          garmentCount={garments.length}
+          outfitCount={outfits.length}
+          ootdDaysCount={ootdDaysCount}
+          uploadingAvatar={uploadingAvatar}
+          onPickAvatar={() => void handlePickAvatar()}
+          onPressShare={() => setShareOpen(true)}
+          onPressEdit={() => setAccountSheetOpen(true)}
+        />
+
+        {/* Editorial 2-tab pill switcher */}
+        <View style={styles.subtabs} accessibilityRole="tablist">
+          <Pressable
+            style={[
+              styles.subtab,
+              activeTab === 'showcase' && styles.subtabActive,
+            ]}
+            onPress={() => setActiveTab('showcase')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'showcase' }}
+          >
+            <Text
+              style={[
+                styles.subtabText,
+                activeTab === 'showcase' && styles.subtabTextActive,
+              ]}
+            >
+              Vitrina de looks
             </Text>
-          </View>
+          </Pressable>
+
+          <Pressable
+            style={[
+              styles.subtab,
+              activeTab === 'settings' && styles.subtabActive,
+            ]}
+            onPress={() => setActiveTab('settings')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'settings' }}
+          >
+            <Text
+              style={[
+                styles.subtabText,
+                activeTab === 'settings' && styles.subtabTextActive,
+              ]}
+            >
+              Configuración
+            </Text>
+          </Pressable>
         </View>
 
-        <View style={styles.heroCard}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarInitial}>{firstName.slice(0, 1).toUpperCase()}</Text>
-          </View>
-          <Text style={styles.userName}>{greeting}</Text>
-          {!profile?.isGuest && profile?.email ? (
-            <Text style={styles.userEmail}>{profile.email}</Text>
-          ) : null}
-          <Text style={styles.userArch}>
-            {`Arquetipo: ${profile?.archetype || 'Casual Chic'}${profile?.country ? ` · ${profile.country}` : ''}`}
-          </Text>
-
-          {(profile?.occupation || profile?.dressCode || (profile?.contextTags?.length ?? 0) > 0) && (
-            <View style={styles.metaPills}>
-              {profile?.occupation && (
-                <View style={styles.metaPill}>
-                  <Text style={styles.metaPillText}>{profile.occupation}</Text>
-                </View>
-              )}
-              {profile?.dressCode && (
-                <View style={styles.metaPill}>
-                  <Text style={styles.metaPillText}>{profile.dressCode}</Text>
-                </View>
-              )}
-              {(profile?.contextTags ?? []).slice(0, 3).map((tag) => (
-                <View key={tag} style={[styles.metaPill, styles.metaPillAccent]}>
-                  <Text style={styles.metaPillText}>{tag}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-
-          <View style={styles.stats}>
-            <View style={styles.statBox}>
-              <Text style={styles.statVal}>{garments.length}</Text>
-              <Text style={styles.statLbl}>Prendas</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statVal}>{outfits.length}</Text>
-              <Text style={styles.statLbl}>Outfits</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statVal}>{Object.keys(wearLogs).length}</Text>
-              <Text style={styles.statLbl}>Días OOTD</Text>
-            </View>
-          </View>
-        </View>
-
-        <Text style={styles.sectionLbl}>
-          {`CIUDAD EN ${activeCountry.flag} ${activeCountry.name.toUpperCase()}`}
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cityRow}>
-          {activeCountry.cities.map((city) => {
-            const active = profile?.city.name === city.name;
-            const firstName =
-    (profile?.firstName || profile?.displayName || '').trim().split(/\s+/)[0] || 'Invitada';
-  const greeting = firstName.toLowerCase() === 'invitada' ? 'Hola' : `Hola, ${firstName}`;
-
-  return (
-              <Pressable key={city.name} style={[styles.cityChip, active && styles.cityChipActive]} onPress={() => updateCity(city)}>
-                <Text style={[styles.cityText, active && styles.cityTextActive]}>{city.name}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <View style={styles.list}>
-          <Pressable style={styles.row} onPress={() => router.push('/onboarding')}>
-            <Text style={styles.rowTitle}>Editar estilo y rutina</Text>
-            <Text style={styles.rowRight}>{profile?.archetype} ›</Text>
-          </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push('/upload')}>
-            <Text style={styles.rowTitle}>Subir foto de outfit</Text>
-            <Text style={styles.rowRight}>+ Agregar ›</Text>
-          </Pressable>
-          <Pressable style={styles.row} onPress={() => router.push('/share')}>
-            <Text style={styles.rowTitle}>Share Card estilo Strava</Text>
-            <Text style={styles.rowRight}>9:16 ›</Text>
-          </Pressable>
-          {profile?.isGuest ? (
-            <Pressable style={[styles.row, { borderBottomWidth: 0 }]} onPress={() => router.push('/auth')}>
-              <Text style={[styles.rowTitle, { color: colors.accentPrimaryHover }]}>Iniciar sesión / Crear cuenta</Text>
-              <Text style={styles.rowRight}>Supabase ›</Text>
-            </Pressable>
-          ) : (
-            <Pressable style={[styles.row, { borderBottomWidth: 0 }]} onPress={signOut}>
-              <Text style={[styles.rowTitle, { color: colors.error }]}>Cerrar sesión</Text>
-              <Text style={styles.rowRight}>Salir ›</Text>
-            </Pressable>
-          )}
-        </View>
+        {activeTab === 'showcase' ? (
+          <ProfileShowcaseTab
+            outfits={outfits}
+            garments={garments}
+            onSelectOutfit={handleSelectOutfit}
+            onCreateLook={() => router.push('/(tabs)')}
+            onOpenStoryCard={() => router.push('/share')}
+          />
+        ) : (
+          <ProfileSettingsTab
+            profile={profile}
+            onEditStyleRoutine={() => setStyleSheetOpen(true)}
+            onEditCity={() => setCitySheetOpen(true)}
+            onToggleReminder={() => void toggleReminder()}
+            onTogglePublicProfile={() =>
+              void updateProfileIdentity({
+                isPublicProfile: profile.isPublicProfile === false,
+              })
+            }
+            onEditAccount={() => setAccountSheetOpen(true)}
+            onOpenPrivacy={() => setPrivacySheetOpen(true)}
+            onOpenGuide={() => void handleOpenGuide()}
+            onSignIn={() => router.push('/auth')}
+            onSignOut={() => void signOut()}
+          />
+        )}
       </ScrollView>
+
+      <ProfileShareModal
+        visible={shareOpen}
+        profile={profile}
+        featuredOutfit={outfits[0] ?? null}
+        garments={garments}
+        garmentCount={garments.length}
+        outfitCount={outfits.length}
+        onClose={() => setShareOpen(false)}
+        onOpenStoryStudio={() => {
+          setShareOpen(false);
+          router.push('/share');
+        }}
+        onNotify={showMessage}
+      />
+
+      <EditStyleRoutineSheet
+        visible={styleSheetOpen}
+        initialArchetype={profile.archetype}
+        initialOccupation={profile.occupation}
+        onClose={() => setStyleSheetOpen(false)}
+        onSave={async (patch) => {
+          await updateProfileIdentity(patch);
+        }}
+      />
+
+      <EditCitySheet
+        visible={citySheetOpen}
+        initialCountryName={profile.country}
+        initialCity={profile.city}
+        onClose={() => setCitySheetOpen(false)}
+        onSave={async (country, city) => {
+          await updateProfileIdentity({ country, city });
+        }}
+      />
+
+      <EditAccountSheet
+        visible={accountSheetOpen}
+        profile={profile}
+        onClose={() => setAccountSheetOpen(false)}
+        onPickAvatar={() => void handlePickAvatar()}
+        onSaveNames={async (firstName, lastName) => {
+          await updateProfileIdentity({ firstName, lastName });
+        }}
+        onGoSignIn={() => router.push('/auth')}
+      />
+
+      <PrivacyTermsSheet
+        visible={privacySheetOpen}
+        onClose={() => setPrivacySheetOpen(false)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bgCanvas },
-  scroll: { paddingBottom: 104 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 12, paddingBottom: 10 },
-  title: { fontFamily: fonts.editorial, fontSize: 28, color: colors.textPrimary },
-  statusBadge: { backgroundColor: colors.accentSoft, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 },
-  statusCloud: { backgroundColor: colors.successSoft },
-  statusText: { fontFamily: fonts.uiBold, fontSize: 10.5, color: colors.accentPrimaryHover },
-  statusTextCloud: { color: colors.success },
-
-  heroCard: { marginHorizontal: 18, marginTop: 6, backgroundColor: colors.surfacePure, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: 24, padding: 20, alignItems: 'center' },
-  avatar: { width: 68, height: 68, borderRadius: 34, backgroundColor: colors.accentSoft, borderWidth: 1.5, borderColor: colors.borderSubtle, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  avatarInitial: { fontFamily: fonts.editorial, fontSize: 26, color: colors.textPrimary },
-  userName: { fontFamily: fonts.editorial, fontSize: 24, color: colors.textPrimary },
-  userEmail: { fontFamily: fonts.ui, fontSize: 12, color: colors.textSecondary, marginTop: 1 },
-  userArch: { fontFamily: fonts.uiMedium, fontSize: 12.5, color: colors.textSecondary, marginTop: 2 },
-  metaPills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 10 },
-  metaPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill, backgroundColor: colors.bgSurface, borderWidth: 1, borderColor: colors.borderSubtle },
-  metaPillAccent: { backgroundColor: colors.accentSoft, borderColor: colors.accentPrimary },
-  metaPillText: { fontFamily: fonts.uiSemiBold, fontSize: 11, color: colors.textPrimary },
-
-  stats: { flexDirection: 'row', width: '100%', gap: 8, marginTop: 16 },
-  statBox: { flex: 1, backgroundColor: colors.bgCanvas, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: 14, paddingVertical: 10, alignItems: 'center' },
-  statVal: { fontFamily: fonts.editorial, fontSize: 22, color: colors.textPrimary },
-  statLbl: { fontFamily: fonts.ui, fontSize: 11, color: colors.textSecondary },
-
-  sectionLbl: { fontFamily: fonts.uiBold, fontSize: 10.5, letterSpacing: 1.3, color: colors.textSecondary, paddingHorizontal: 18, marginTop: 22, marginBottom: 8 },
-  cityRow: { paddingHorizontal: 18, gap: 8, paddingBottom: 4 },
-  cityChip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: radii.pill, backgroundColor: colors.surfacePure, borderWidth: 1, borderColor: colors.borderSubtle },
-  cityChipActive: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  cityText: { fontFamily: fonts.uiSemiBold, fontSize: 12.5, color: colors.textSecondary },
-  cityTextActive: { color: colors.textInverse },
-
-  list: { marginHorizontal: 18, marginTop: 20, backgroundColor: colors.surfacePure, borderWidth: 1, borderColor: colors.borderSubtle, borderRadius: 20, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle },
-  rowTitle: { fontFamily: fonts.uiSemiBold, fontSize: 14, color: colors.textPrimary },
-  rowRight: { fontFamily: fonts.ui, fontSize: 12.5, color: colors.textSecondary },
+  safe: {
+    flex: 1,
+    backgroundColor: colors.bgCanvas,
+  },
+  topbar: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  title: {
+    fontFamily: fonts.editorial,
+    fontSize: 28,
+    color: colors.textPrimary,
+  },
+  topbarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.surfacePure,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBtnActive: {
+    borderColor: colors.accentPrimary,
+    backgroundColor: '#F3E5E1',
+  },
+  scroll: {
+    paddingHorizontal: 18,
+    paddingTop: 4,
+    paddingBottom: 112,
+    gap: 14,
+  },
+  subtabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.bgSurface,
+    padding: 4,
+    borderRadius: radii.pill,
+  },
+  subtab: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+  },
+  subtabActive: {
+    backgroundColor: colors.surfacePure,
+    shadowColor: '#18181A',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  subtabText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 12.5,
+    color: colors.textSecondary,
+  },
+  subtabTextActive: {
+    color: colors.textPrimary,
+  },
 });

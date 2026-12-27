@@ -92,6 +92,41 @@ async function uploadCutoutForUser(
   return error ? null : path;
 }
 
+async function uploadAvatarForUser(
+  userId: string,
+  dataUrlOrUri: string
+): Promise<{ path: string; signedUrl: string | null } | null> {
+  if (!supabase || !dataUrlOrUri) return null;
+  let blob: Blob | null = null;
+  let contentType = 'image/jpeg';
+  if (dataUrlOrUri.startsWith('data:image/')) {
+    const parsed = await dataUrlToBlob(dataUrlOrUri);
+    if (!parsed) return null;
+    blob = parsed.blob;
+    contentType = parsed.contentType;
+  } else {
+    try {
+      const resp = await fetch(dataUrlOrUri);
+      blob = await resp.blob();
+      if (blob.type && blob.type.startsWith('image/')) {
+        contentType = blob.type;
+      }
+    } catch {
+      return null;
+    }
+  }
+  const path = `${userId}/avatar.jpg`;
+  const { error } = await supabase.storage
+    .from('wardrobe')
+    .upload(path, blob, { contentType, upsert: true });
+  if (error) return null;
+  const { data: sData } = await supabase.storage
+    .from('wardrobe')
+    .createSignedUrl(path, 3600);
+  const signedUrl = sData?.signedUrl ? `${sData.signedUrl}&v=${Date.now()}` : null;
+  return { path, signedUrl };
+}
+
 function equipFromGarments(list: Garment[]): EquippedMap {
   const next: EquippedMap = { ...EMPTY_EQUIPPED };
   for (const g of list) {
@@ -159,6 +194,18 @@ interface AppContextValue {
   updateCity: (city: CityPreset) => Promise<void>;
   toggleReminder: () => Promise<void>;
   refreshWeather: () => Promise<void>;
+  updateProfileIdentity: (patch: {
+    firstName?: string;
+    lastName?: string;
+    archetype?: string;
+    occupation?: string;
+    dressCode?: string;
+    contextTags?: string[];
+    country?: string;
+    city?: CityPreset;
+    isPublicProfile?: boolean;
+  }) => Promise<void>;
+  updateProfileAvatar: (uri: string, base64?: string | null) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -278,6 +325,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         [firstName, lastName].filter(Boolean).join(' ') ||
         firstName;
 
+      const localSaved = await readLocal();
+      let avatarPath: string | null = profRow?.avatar_path ?? null;
+      let avatarUrl: string | null = null;
+      if (avatarPath) {
+        const { data: sAvatar } = await supabase.storage
+          .from('wardrobe')
+          .createSignedUrl(avatarPath, 3600);
+        avatarUrl = sAvatar?.signedUrl ?? null;
+      } else if (
+        localSaved?.profile?.avatarUrl &&
+        localSaved.profile.avatarUrl.startsWith('data:image/')
+      ) {
+        const migratedAvatar = await uploadAvatarForUser(
+          userId,
+          localSaved.profile.avatarUrl
+        );
+        if (migratedAvatar) {
+          avatarPath = migratedAvatar.path;
+          avatarUrl = migratedAvatar.signedUrl ?? localSaved.profile.avatarUrl;
+          await supabase
+            .from('profiles')
+            .update({ avatar_path: avatarPath, updated_at: new Date().toISOString() })
+            .eq('id', userId);
+        }
+      }
+
       const loadedProfile: Profile = {
         id: userId,
         email: email ?? null,
@@ -298,6 +371,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         onboardingCompleted: Boolean(profRow?.onboarding_completed),
         reminderEnabled: Boolean(profRow?.reminder_enabled ?? true),
         isGuest: false,
+        avatarPath,
+        avatarUrl,
+        isPublicProfile: profRow?.is_public_profile ?? true,
       };
       setProfile(loadedProfile);
 
@@ -342,7 +418,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
 
     // Auto-migrate guest garments extracted from photos into the user's private Supabase wardrobe
-    const localSaved = await readLocal();
     const guestPhotos = (localSaved?.garments ?? []).filter(
       (lg) => lg.source === 'photo'
     );
@@ -1405,6 +1480,127 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showMessage(nextVal ? 'Recordatorio diario activado' : 'Recordatorio pausado');
   }, [profile, showMessage]);
 
+  const updateProfileIdentity = useCallback(
+    async (patch: {
+      firstName?: string;
+      lastName?: string;
+      archetype?: string;
+      occupation?: string;
+      dressCode?: string;
+      contextTags?: string[];
+      country?: string;
+      city?: CityPreset;
+      isPublicProfile?: boolean;
+    }) => {
+      if (!profile) return;
+      const nextFirst =
+        patch.firstName !== undefined ? patch.firstName.trim() : profile.firstName;
+      const nextLast =
+        patch.lastName !== undefined ? patch.lastName.trim() : profile.lastName;
+      const nextDisplay =
+        patch.firstName !== undefined || patch.lastName !== undefined
+          ? [nextFirst, nextLast].filter(Boolean).join(' ') ||
+            nextFirst ||
+            profile.displayName
+          : profile.displayName;
+
+      const updated: Profile = {
+        ...profile,
+        firstName: nextFirst || profile.firstName,
+        lastName: patch.lastName !== undefined ? (nextLast || undefined) : profile.lastName,
+        displayName: nextDisplay,
+        archetype: patch.archetype ?? profile.archetype,
+        occupation: patch.occupation ?? profile.occupation,
+        dressCode: patch.dressCode ?? profile.dressCode,
+        contextTags: patch.contextTags ?? profile.contextTags,
+        country: patch.country ?? profile.country,
+        city: patch.city ?? profile.city,
+        isPublicProfile:
+          patch.isPublicProfile !== undefined
+            ? patch.isPublicProfile
+            : (profile.isPublicProfile ?? true),
+      };
+      setProfile(updated);
+      if (patch.archetype && patch.archetype !== profile.archetype) {
+        setMood(patch.archetype);
+      }
+
+      if (!profile.isGuest && supabase) {
+        const dbPatch: Record<string, unknown> = {
+          updated_at: new Date().toISOString(),
+        };
+        if (patch.firstName !== undefined) dbPatch.first_name = nextFirst || null;
+        if (patch.lastName !== undefined) dbPatch.last_name = nextLast || null;
+        if (patch.firstName !== undefined || patch.lastName !== undefined) {
+          dbPatch.display_name = nextDisplay;
+        }
+        if (patch.archetype !== undefined) dbPatch.archetype = patch.archetype;
+        if (patch.occupation !== undefined) dbPatch.occupation = patch.occupation;
+        if (patch.dressCode !== undefined) dbPatch.dress_code = patch.dressCode;
+        if (patch.contextTags !== undefined) dbPatch.context_tags = patch.contextTags;
+        if (patch.country !== undefined) dbPatch.country = patch.country;
+        if (patch.city !== undefined) {
+          dbPatch.city_name = patch.city.name;
+          dbPatch.city_lat = patch.city.lat;
+          dbPatch.city_lon = patch.city.lon;
+        }
+        if (patch.isPublicProfile !== undefined) {
+          dbPatch.is_public_profile = patch.isPublicProfile;
+        }
+        await supabase.from('profiles').update(dbPatch).eq('id', profile.id);
+      }
+
+      if (patch.city) {
+        const w = await fetchWeather(patch.city);
+        setWeather(w);
+        showMessage(`Ciudad actualizada: ${patch.city.name} (${w.current.temp_c}°C)`);
+      } else if (patch.archetype !== undefined || patch.occupation !== undefined) {
+        showMessage('Estilo y rutina actualizados');
+      } else if (patch.isPublicProfile !== undefined) {
+        showMessage(
+          patch.isPublicProfile
+            ? 'Perfil público activado'
+            : 'Perfil ahora privado'
+        );
+      } else {
+        showMessage('Cambios guardados');
+      }
+    },
+    [profile, showMessage]
+  );
+
+  const updateProfileAvatar = useCallback(
+    async (uri: string, base64?: string | null) => {
+      if (!profile) return;
+      const previewUrl = base64 ? `data:image/jpeg;base64,${base64}` : uri;
+      setProfile((prev) => (prev ? { ...prev, avatarUrl: previewUrl } : prev));
+
+      if (!profile.isGuest && supabase) {
+        const uploaded = await uploadAvatarForUser(profile.id, previewUrl);
+        if (uploaded) {
+          await supabase
+            .from('profiles')
+            .update({
+              avatar_path: uploaded.path,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', profile.id);
+          setProfile((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  avatarPath: uploaded.path,
+                  avatarUrl: uploaded.signedUrl ?? previewUrl,
+                }
+              : prev
+          );
+        }
+      }
+      showMessage('Foto de perfil actualizada');
+    },
+    [profile, showMessage]
+  );
+
   const value = useMemo<AppContextValue>(() => ({
     ready,
     profile,
@@ -1445,12 +1641,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateCity,
     toggleReminder,
     refreshWeather,
+    updateProfileIdentity,
+    updateProfileAvatar,
   }), [
     ready, profile, garments, outfits, wearLogs, loggedDays, equipped, lockedSlots, mood, weather, statusMessage,
     clearStatusMessage, showMessage, signIn, signInWithGoogle, signUp, signOut, continueAsGuest, completeOnboarding,
     applyMood, stepLane, equipGarment, toggleAccessory, toggleLock, shuffleRecommendation,
     saveTodayOutfit, toggleFavoriteOutfit, tryOutfitOnAvatar, assignOutfitToDay, toggleDayLogged,
     addGarmentsFromPhoto, updateGarment, logGarmentWear, deleteGarment, toggleFavoriteGarment, updateCity, toggleReminder, refreshWeather,
+    updateProfileIdentity, updateProfileAvatar,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

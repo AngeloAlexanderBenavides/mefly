@@ -137,4 +137,7 @@ export interface Profile {
   onboardingCompleted: boolean;
   reminderEnabled: boolean;
   isGuest: boolean;
+  avatarUrl?: string | null;
+  avatarPath?: string | null;
+  isPublicProfile?: boolean;
 }
