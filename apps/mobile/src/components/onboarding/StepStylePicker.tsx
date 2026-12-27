@@ -1,8 +1,36 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AVATAR_LOOKS } from '../../lib/fashionAssets';
-import { ARCHETYPE_OPTIONS } from '../../lib/starterCloset';
 import { colors, fonts, radii } from '../../theme/tokens';
+
+interface StyleVibeMeta {
+  name: string;
+  num: string;
+  quote: string;
+}
+
+const STYLE_VIBES: ReadonlyArray<StyleVibeMeta> = [
+  {
+    name: 'Casual Chic',
+    num: '01',
+    quote: 'Te ves arreglada en dos minutos, sin sentirte rígida.',
+  },
+  {
+    name: 'Oficina',
+    num: '02',
+    quote: 'Presencia serena y comodidad de lunes a viernes.',
+  },
+  {
+    name: 'Minimalista',
+    num: '03',
+    quote: 'Menos ruido visual, más intención en cada prenda.',
+  },
+  {
+    name: 'Noche',
+    num: '04',
+    quote: 'Siluetas limpias y contrastes sutiles cuando cae el sol.',
+  },
+];
 
 interface StepStylePickerProps {
   selectedStyle: string;
@@ -15,117 +43,212 @@ export function StepStylePicker({
   onSelectStyle,
   onNext,
 }: StepStylePickerProps) {
-  return (
-    <View>
-      <Text style={styles.overline}>SIN MEDIDAS NI FOTOS OBLIGATORIAS</Text>
-      <Text style={styles.title}>¿Qué vibra se parece más a ti?</Text>
-      <Text style={styles.subtitle}>
-        Cargamos un Armario Semilla para que pruebes desde el primer segundo. Luego sumas tus prendas reales.
-      </Text>
+  const activeVibe =
+    STYLE_VIBES.find((v) => v.name === selectedStyle) ?? STYLE_VIBES[0];
 
-      <View style={styles.grid}>
-        {ARCHETYPE_OPTIONS.map((opt) => {
-          const active = selectedStyle === opt.name;
-          return (
-            <Pressable
-              key={opt.name}
-              style={[styles.card, active && styles.cardActive]}
-              onPress={() => onSelectStyle(opt.name)}
-            >
-              <View style={styles.imgWrap}>
-                <Image source={AVATAR_LOOKS[opt.name]} style={styles.img} resizeMode="cover" />
-                {active && (
-                  <View style={styles.checkBadge}>
-                    <Text style={styles.checkText}>✓</Text>
-                  </View>
-                )}
-              </View>
-              <View style={styles.meta}>
-                <Text style={styles.cardTitle}>{opt.name}</Text>
-                <Text style={styles.cardSub} numberOfLines={1}>
-                  {opt.subtitle}
+  return (
+    <View style={styles.root}>
+      <View>
+        <Text style={styles.overline}>CAPÍTULO I · TU ESENCIA</Text>
+        <Text style={styles.title}>
+          {'¿Cómo quieres '}
+          <Text style={styles.titleItalic}>sentirte</Text>
+          {' al abrir tu clóset?'}
+        </Text>
+        <Text style={styles.subtitle}>
+          Sin medidas ni fotos obligatorias. Elige la esencia que más va contigo.
+        </Text>
+
+        {/* Hero Editorial Lookbook Card (uses real studio WebP photo, zero piece tags) */}
+        <View style={styles.stage}>
+          <View style={styles.visual}>
+            <Image
+              source={AVATAR_LOOKS[activeVibe.name] ?? AVATAR_LOOKS['Casual Chic']}
+              style={styles.photo}
+              resizeMode="cover"
+            />
+            <Text style={styles.editionNum}>{activeVibe.num}</Text>
+          </View>
+          <View style={styles.caption}>
+            <Text style={styles.captionTitle}>{activeVibe.name}</Text>
+            <Text style={styles.captionQuote}>{`“${activeVibe.quote}”`}</Text>
+          </View>
+        </View>
+
+        {/* Clean 2x2 Vibe Selector Tabs */}
+        <View style={styles.tabsGrid}>
+          {STYLE_VIBES.map((vibe) => {
+            const active = selectedStyle === vibe.name;
+            return (
+              <Pressable
+                key={vibe.name}
+                style={({ pressed }) => [
+                  styles.tab,
+                  active && styles.tabActive,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => onSelectStyle(vibe.name)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                  {vibe.name}
                 </Text>
-              </View>
-            </Pressable>
-          );
-        })}
+                <View style={[styles.tabDot, active && styles.tabDotActive]} />
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
-      <Pressable style={styles.cta} onPress={onNext}>
-        <Text style={styles.ctaText}>{`Continuar con ${selectedStyle} →`}</Text>
+      <Pressable
+        style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
+        onPress={onNext}
+      >
+        <Text style={styles.ctaText}>{`Seguir con ${activeVibe.name} →`}</Text>
       </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    justifyContent: 'space-between',
+    minHeight: 540,
+  },
   overline: {
     fontSize: 10.5,
     fontFamily: fonts.uiBold,
-    letterSpacing: 1.5,
+    letterSpacing: 1.6,
     color: colors.accentPrimaryHover,
   },
   title: {
     fontFamily: fonts.editorial,
     fontSize: 28,
+    lineHeight: 33,
     color: colors.textPrimary,
     marginTop: 6,
-    lineHeight: 33,
+  },
+  titleItalic: {
+    fontFamily: fonts.editorialItalic,
+    color: colors.accentPrimaryHover,
   },
   subtitle: {
     fontFamily: fonts.ui,
     fontSize: 13.5,
-    color: colors.textSecondary,
-    marginTop: 6,
     lineHeight: 20,
+    color: colors.textSecondary,
+    marginTop: 7,
+    marginBottom: 16,
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginTop: 20,
-  },
-  card: {
-    width: '48.2%',
+  stage: {
     backgroundColor: colors.surfacePure,
-    borderRadius: 20,
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: colors.borderSubtle,
+    borderRadius: 24,
     overflow: 'hidden',
+    marginBottom: 14,
+    shadowColor: '#18181A',
+    shadowOpacity: 0.05,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 2,
   },
-  cardActive: {
-    borderColor: colors.accentPrimary,
-  },
-  imgWrap: {
-    height: 200,
-    backgroundColor: '#F4EEE6',
+  visual: {
+    height: 256,
+    backgroundColor: '#EFE8DF',
     position: 'relative',
   },
-  img: {
+  photo: {
     width: '100%',
     height: '100%',
   },
-  checkBadge: {
+  editionNum: {
     position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.accentPrimary,
-    alignItems: 'center',
-    justifyContent: 'center',
+    top: 12,
+    right: 14,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(250, 248, 245, 0.9)',
+    fontFamily: fonts.editorialItalic,
+    fontSize: 13.5,
+    color: colors.accentPrimaryHover,
   },
-  checkText: { color: '#FFFFFF', fontFamily: fonts.uiBold, fontSize: 13 },
-  meta: { padding: 10 },
-  cardTitle: { fontFamily: fonts.uiBold, fontSize: 14, color: colors.textPrimary },
-  cardSub: { fontFamily: fonts.ui, fontSize: 11, color: colors.textSecondary, marginTop: 1 },
+  caption: {
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 16,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(216, 204, 188, 0.45)',
+    backgroundColor: colors.surfacePure,
+  },
+  captionTitle: {
+    fontFamily: fonts.editorial,
+    fontSize: 22,
+    color: colors.textPrimary,
+    marginBottom: 3,
+  },
+  captionQuote: {
+    fontFamily: fonts.ui,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textSecondary,
+  },
+  tabsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  tab: {
+    width: '48.4%',
+    minHeight: 46,
+    paddingHorizontal: 13,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.surfacePure,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  tabActive: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentPrimary,
+  },
+  tabText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+  tabTextActive: {
+    color: colors.textPrimary,
+  },
+  tabDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.borderSubtle,
+  },
+  tabDotActive: {
+    backgroundColor: colors.accentPrimaryHover,
+    transform: [{ scale: 1.2 }],
+  },
   cta: {
     backgroundColor: colors.textPrimary,
     borderRadius: radii.pill,
     paddingVertical: 16,
     alignItems: 'center',
-    marginTop: 22,
+    marginTop: 18,
   },
-  ctaText: { fontFamily: fonts.uiSemiBold, fontSize: 14.5, color: colors.textInverse },
+  ctaText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 14.5,
+    color: colors.textInverse,
+  },
+  pressed: {
+    opacity: 0.86,
+    transform: [{ scale: 0.985 }],
+  },
 });

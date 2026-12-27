@@ -276,3 +276,165 @@ export function findCountryByCity(cityName?: string | null): CountryLocation {
     COUNTRIES[0]
   );
 }
+
+export function countryCodeToFlag(code?: string | null): string {
+  if (!code || code.trim().length !== 2) return '🌎';
+  const upper = code.trim().toUpperCase();
+  const base = 127397;
+  return String.fromCodePoint(base + upper.charCodeAt(0), base + upper.charCodeAt(1));
+}
+
+export function findOrCreateCountry(
+  code?: string | null,
+  name?: string | null,
+  fallbackCity?: CityPreset
+): CountryLocation {
+  const cleanCode = (code ?? '').trim().toUpperCase();
+  const cleanName = (name ?? '').trim();
+
+  if (cleanCode) {
+    const byCode = COUNTRIES.find((c) => c.code.toUpperCase() === cleanCode);
+    if (byCode) return byCode;
+  }
+  if (cleanName) {
+    const byName = COUNTRIES.find(
+      (c) => c.name.toLowerCase() === cleanName.toLowerCase()
+    );
+    if (byName) return byName;
+  }
+  return {
+    code: cleanCode || 'XX',
+    name: cleanName || 'Tu país',
+    flag: countryCodeToFlag(cleanCode),
+    cities: fallbackCity ? [fallbackCity] : COUNTRIES[0].cities,
+  };
+}
+
+export interface CitySearchResult {
+  name: string;
+  countryName: string;
+  countryCode: string;
+  admin1?: string;
+  lat: number;
+  lon: number;
+}
+
+export async function searchCitiesWorldwide(
+  query: string,
+  countryCode?: string
+): Promise<CitySearchResult[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+  try {
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+      trimmed
+    )}&count=8&language=es&format=json`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const raw: Array<Record<string, unknown>> = Array.isArray(data?.results)
+      ? data.results
+      : [];
+    const mapped: CitySearchResult[] = raw
+      .map((r) => ({
+        name: String(r.name ?? '').trim(),
+        countryName: String(r.country ?? '').trim(),
+        countryCode: String(r.country_code ?? '').trim().toUpperCase(),
+        admin1: r.admin1 ? String(r.admin1).trim() : undefined,
+        lat: Number(r.latitude),
+        lon: Number(r.longitude),
+      }))
+      .filter((r) => r.name && Number.isFinite(r.lat) && Number.isFinite(r.lon));
+
+    if (countryCode && countryCode.length === 2) {
+      const upper = countryCode.toUpperCase();
+      mapped.sort((a, b) => {
+        const am = a.countryCode === upper ? 0 : 1;
+        const bm = b.countryCode === upper ? 0 : 1;
+        return am - bm;
+      });
+    }
+    return mapped.slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+export interface DetectedLocation {
+  city: CityPreset;
+  countryName: string;
+  countryCode: string;
+  source: 'gps' | 'ip';
+}
+
+async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function detectLocationByIp(): Promise<DetectedLocation | null> {
+  try {
+    const res = await fetchWithTimeout('https://get.geojs.io/v1/ip/geo.json', 4500);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const lat = Number(data?.latitude);
+    const lon = Number(data?.longitude);
+    const cityName = String(data?.city ?? data?.region ?? '').trim();
+    const countryName = String(data?.country ?? '').trim();
+    const countryCode = String(data?.country_code ?? '').trim().toUpperCase();
+    if (!cityName || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    return {
+      city: { name: cityName, lat, lon },
+      countryName: countryName || findOrCreateCountry(countryCode).name,
+      countryCode,
+      source: 'ip',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function detectUserLocation(): Promise<DetectedLocation | null> {
+  // 1. Try precise browser/device GPS + free reverse geocoding
+  if (typeof navigator !== 'undefined' && navigator.geolocation) {
+    try {
+      const coords = await new Promise<{ latitude: number; longitude: number }>(
+        (resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve(pos.coords),
+            (err) => reject(err),
+            { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
+          );
+        }
+      );
+      const revUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${coords.latitude}&longitude=${coords.longitude}&localityLanguage=es`;
+      const revRes = await fetchWithTimeout(revUrl, 5000);
+      if (revRes.ok) {
+        const data = await revRes.json();
+        const cityName = String(
+          data?.city || data?.locality || data?.principalSubdivision || ''
+        ).trim();
+        const countryName = String(data?.countryName || '').trim();
+        const countryCode = String(data?.countryCode || '').trim().toUpperCase();
+        if (cityName) {
+          return {
+            city: { name: cityName, lat: coords.latitude, lon: coords.longitude },
+            countryName: countryName || findOrCreateCountry(countryCode).name,
+            countryCode,
+            source: 'gps',
+          };
+        }
+      }
+    } catch {
+      // User denied GPS or timed out — fall through to silent IP lookup
+    }
+  }
+
+  // 2. Fallback to HTTPS IP geolocation
+  return detectLocationByIp();
+}

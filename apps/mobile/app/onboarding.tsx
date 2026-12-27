@@ -15,7 +15,13 @@ import { StepWelcomeHero } from '../src/components/onboarding/StepWelcomeHero';
 import { useApp } from '../src/context/AppContext';
 import { trackEvent } from '../src/lib/analytics';
 import { AVATAR_LOOKS } from '../src/lib/fashionAssets';
-import { CountryLocation, findCountryByCity, findCountryByName } from '../src/lib/locations';
+import {
+  CountryLocation,
+  detectLocationByIp,
+  findCountryByCity,
+  findCountryByName,
+  findOrCreateCountry,
+} from '../src/lib/locations';
 import { colors } from '../src/theme/tokens';
 import type { CityPreset } from '../src/types/models';
 
@@ -54,6 +60,7 @@ export default function OnboardingScreen() {
   const [selectedCity, setSelectedCity] = useState<CityPreset>(initialCity);
   const [selectedRoutine, setSelectedRoutine] = useState<RoutinePreset>(initialRoutine);
   const [referralSource, setReferralSource] = useState(profile?.referralSource || '');
+  const [liveTempC, setLiveTempC] = useState<number | null>(null);
 
   // Preload Step 2 avatar WebPs while reading Step 1
   useEffect(() => {
@@ -71,6 +78,27 @@ export default function OnboardingScreen() {
     });
   }, []);
 
+  // Silent IP pre-detection so users automatically start on their real country/city
+  useEffect(() => {
+    if (profile?.country) return;
+    let active = true;
+    detectLocationByIp()
+      .then((detected) => {
+        if (!active || !detected) return;
+        const nextCountry = findOrCreateCountry(
+          detected.countryCode,
+          detected.countryName,
+          detected.city
+        );
+        setSelectedCountry(nextCountry);
+        setSelectedCity(detected.city);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [profile?.country]);
+
   // Track every onboarding step viewed for drop-off funnel analysis
   useEffect(() => {
     void trackEvent(
@@ -83,6 +111,11 @@ export default function OnboardingScreen() {
   const handleSelectCountry = (country: CountryLocation) => {
     setSelectedCountry(country);
     setSelectedCity(country.cities[0]);
+  };
+
+  const handleSelectLocation = (country: CountryLocation, city: CityPreset) => {
+    setSelectedCountry(country);
+    setSelectedCity(city);
   };
 
   const handleSkip = async () => {
@@ -133,7 +166,7 @@ export default function OnboardingScreen() {
           stepIndex={step + 1}
           totalSteps={TOTAL_STEPS}
           onBack={() => setStep((s) => (Math.max(0, s - 1) as 0 | 1 | 2 | 3 | 4))}
-          onSkip={handleSkip}
+          onSkip={step < 4 ? handleSkip : undefined}
         />
 
         {step === 1 && (
@@ -150,6 +183,8 @@ export default function OnboardingScreen() {
             selectedCity={selectedCity}
             onSelectCountry={handleSelectCountry}
             onSelectCity={setSelectedCity}
+            onSelectLocation={handleSelectLocation}
+            onWeatherLoaded={(tempC) => setLiveTempC(tempC)}
             onNext={() => setStep(3)}
           />
         )}
@@ -164,6 +199,10 @@ export default function OnboardingScreen() {
 
         {step === 4 && (
           <StepAcquisition
+            selectedStyle={selectedStyle}
+            cityName={selectedCity.name}
+            tempC={liveTempC}
+            routineLabel={selectedRoutine.shortTitle}
             referralSource={referralSource}
             onSelectReferral={setReferralSource}
             onFinish={handleFinish}

@@ -33,7 +33,7 @@ export function StepWelcomeHero({
             <Text style={styles.overline}>TU CLÓSET EDITORIAL</Text>
             <Text style={styles.title}>{'Tu armario,\nsin fricción.'}</Text>
             <Text style={styles.sub}>
-              Cuéntanos tu estilo en 20 segundos y te armamos un clóset listo para cada mañana según tu ciudad y clima.
+              Cuéntanos en 20 segundos cómo vives tus mañanas y prepararemos un espacio hecho para ti.
             </Text>
 
             <Pressable style={styles.cta} onPress={onStart}>
