@@ -63,7 +63,7 @@ export function StepAcquisition({
             <Image
               source={AVATAR_LOOKS[selectedStyle] ?? AVATAR_LOOKS['Casual Chic']}
               style={styles.thumbImg}
-              resizeMode="cover"
+              resizeMode="contain"
             />
           </View>
           <View style={styles.revealCopy}>
@@ -176,7 +176,8 @@ const styles = StyleSheet.create({
     height: 106,
     borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: '#EFE8DF',
+    backgroundColor: '#F3EEE7',
+    padding: 4,
     borderWidth: 1,
     borderColor: 'rgba(216, 204, 188, 0.65)',
   },

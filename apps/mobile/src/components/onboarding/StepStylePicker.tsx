@@ -65,7 +65,7 @@ export function StepStylePicker({
             <Image
               source={AVATAR_LOOKS[activeVibe.name] ?? AVATAR_LOOKS['Casual Chic']}
               style={styles.photo}
-              resizeMode="cover"
+              resizeMode="contain"
             />
             <Text style={styles.editionNum}>{activeVibe.num}</Text>
           </View>
@@ -156,8 +156,10 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   visual: {
-    height: 256,
-    backgroundColor: '#EFE8DF',
+    height: 276,
+    backgroundColor: '#F3EEE7',
+    paddingTop: 10,
+    paddingBottom: 4,
     position: 'relative',
   },
   photo: {
