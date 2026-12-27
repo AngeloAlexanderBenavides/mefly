@@ -27,7 +27,8 @@ function RootNavigator() {
     if (!ready || !profile) return;
     const inOnboarding = segments[0] === 'onboarding';
     const inAuth = segments[0] === 'auth';
-    if (!profile.onboardingCompleted && !inOnboarding && !inAuth) {
+    const inPublicProfile = segments[0] === 'u';
+    if (!profile.onboardingCompleted && !inOnboarding && !inAuth && !inPublicProfile) {
       router.replace('/onboarding');
     }
   }, [ready, profile, segments, router]);
@@ -50,6 +51,7 @@ function RootNavigator() {
         <Stack.Screen name="upload" options={{ presentation: 'modal' }} />
         <Stack.Screen name="share" options={{ presentation: 'modal' }} />
         <Stack.Screen name="garment/[id]" />
+        <Stack.Screen name="u/[slug]" />
       </Stack>
 
       {statusMessage ? (

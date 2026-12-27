@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { writeHomeTourState } from '../../src/components/HomeSpotlightTour';
 import { EditAccountSheet } from '../../src/components/profile/EditAccountSheet';
 import { EditCitySheet } from '../../src/components/profile/EditCitySheet';
+import { EditReminderTimeSheet } from '../../src/components/profile/EditReminderTimeSheet';
 import { EditStyleRoutineSheet } from '../../src/components/profile/EditStyleRoutineSheet';
 import { PrivacyTermsSheet } from '../../src/components/profile/PrivacyTermsSheet';
 import { ProfileIdentityCard } from '../../src/components/profile/ProfileIdentityCard';
@@ -30,6 +31,7 @@ export default function ProfileScreen() {
     toggleReminder,
     updateProfileIdentity,
     updateProfileAvatar,
+    updateAccountEmail,
     signOut,
     showMessage,
   } = useApp();
@@ -40,6 +42,7 @@ export default function ProfileScreen() {
   const [shareOpen, setShareOpen] = useState(false);
   const [styleSheetOpen, setStyleSheetOpen] = useState(false);
   const [citySheetOpen, setCitySheetOpen] = useState(false);
+  const [reminderSheetOpen, setReminderSheetOpen] = useState(false);
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
   const [privacySheetOpen, setPrivacySheetOpen] = useState(false);
 
@@ -80,8 +83,8 @@ export default function ProfileScreen() {
   };
 
   const handleOpenGuide = async () => {
-    await writeHomeTourState({ status: 'active', step: 0 });
-    router.push('/(tabs)');
+    await writeHomeTourState({ status: 'replay', step: 0 });
+    router.navigate('/(tabs)');
   };
 
   return (
@@ -192,6 +195,7 @@ export default function ProfileScreen() {
             profile={profile}
             onEditStyleRoutine={() => setStyleSheetOpen(true)}
             onEditCity={() => setCitySheetOpen(true)}
+            onEditReminderTime={() => setReminderSheetOpen(true)}
             onToggleReminder={() => void toggleReminder()}
             onTogglePublicProfile={() =>
               void updateProfileIdentity({
@@ -215,10 +219,15 @@ export default function ProfileScreen() {
         garmentCount={garments.length}
         outfitCount={outfits.length}
         onClose={() => setShareOpen(false)}
+        onOpenPublicPreview={(slug) => {
+          setShareOpen(false);
+          router.push(`/u/${slug}`);
+        }}
         onOpenStoryStudio={() => {
           setShareOpen(false);
           router.push('/share');
         }}
+        onGoSignIn={() => router.push('/auth')}
         onNotify={showMessage}
       />
 
@@ -242,6 +251,16 @@ export default function ProfileScreen() {
         }}
       />
 
+      <EditReminderTimeSheet
+        visible={reminderSheetOpen}
+        initialTime={profile.reminderTime || '07:30'}
+        enabled={Boolean(profile.reminderEnabled)}
+        onClose={() => setReminderSheetOpen(false)}
+        onSave={async (reminderTime, reminderEnabled) => {
+          await updateProfileIdentity({ reminderTime, reminderEnabled });
+        }}
+      />
+
       <EditAccountSheet
         visible={accountSheetOpen}
         profile={profile}
@@ -250,6 +269,7 @@ export default function ProfileScreen() {
         onSaveNames={async (firstName, lastName) => {
           await updateProfileIdentity({ firstName, lastName });
         }}
+        onUpdateEmail={updateAccountEmail}
         onGoSignIn={() => router.push('/auth')}
       />
 

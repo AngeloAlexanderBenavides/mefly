@@ -1,4 +1,4 @@
-import { CityPreset, EquippedMap, Garment, GarmentSlot, PhotoCandidate, TryOnResult, WeatherData } from '../types/models';
+import { CityPreset, EquippedMap, Garment, GarmentSlot, PhotoCandidate, PublicProfileData, TryOnResult, WeatherData } from '../types/models';
 import { buildDefaultWeather } from './starterCloset';
 
 const EXPLICIT_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/$/, '');
@@ -424,6 +424,26 @@ export async function requestAvatarTryOn(
     });
     if (!res.ok) return null;
     return (await res.json()) as TryOnResult;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function fetchPublicProfile(slug: string): Promise<PublicProfileData | null> {
+  const clean = slug.trim().toLowerCase();
+  if (!clean || !API_BASE_URL) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/profiles/public/${encodeURIComponent(clean)}`,
+      { signal: controller.signal }
+    );
+    if (res.status === 404) return null;
+    if (!res.ok) return null;
+    return (await res.json()) as PublicProfileData;
   } catch {
     return null;
   } finally {

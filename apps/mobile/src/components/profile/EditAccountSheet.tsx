@@ -3,6 +3,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -20,6 +21,7 @@ interface EditAccountSheetProps {
   onClose: () => void;
   onPickAvatar: () => void;
   onSaveNames: (firstName: string, lastName: string) => Promise<void>;
+  onUpdateEmail: (newEmail: string) => Promise<{ error?: string }>;
   onGoSignIn: () => void;
 }
 
@@ -29,11 +31,14 @@ export function EditAccountSheet({
   onClose,
   onPickAvatar,
   onSaveNames,
+  onUpdateEmail,
   onGoSignIn,
 }: EditAccountSheetProps) {
   const insets = useSafeAreaInsets();
   const [firstName, setFirstName] = useState(profile.firstName || '');
   const [lastName, setLastName] = useState(profile.lastName || '');
+  const [email, setEmail] = useState(profile.email || '');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -41,7 +46,9 @@ export function EditAccountSheet({
     const rawFirst = (profile.firstName || '').trim();
     setFirstName(rawFirst.toLowerCase() === 'invitada' ? '' : rawFirst);
     setLastName((profile.lastName || '').trim());
-  }, [visible, profile.firstName, profile.lastName]);
+    setEmail((profile.email || '').trim());
+    setErrorMsg(null);
+  }, [visible, profile.firstName, profile.lastName, profile.email]);
 
   const webBlurStyle =
     Platform.OS === 'web'
@@ -52,10 +59,26 @@ export function EditAccountSheet({
       : undefined;
 
   const handleSave = async () => {
-    if (!firstName.trim()) return;
+    if (!firstName.trim()) {
+      setErrorMsg('Escribe tu nombre.');
+      return;
+    }
+    setErrorMsg(null);
     setSaving(true);
     try {
       await onSaveNames(firstName.trim(), lastName.trim());
+
+      if (!profile.isGuest) {
+        const nextEmail = email.trim().toLowerCase();
+        const prevEmail = (profile.email || '').trim().toLowerCase();
+        if (nextEmail !== prevEmail) {
+          const res = await onUpdateEmail(nextEmail);
+          if (res.error) {
+            setErrorMsg(res.error);
+            return;
+          }
+        }
+      }
       onClose();
     } finally {
       setSaving(false);
@@ -94,63 +117,86 @@ export function EditAccountSheet({
             </Pressable>
           </View>
 
-          <Pressable style={styles.photoRow} onPress={onPickAvatar}>
-            <View style={styles.photoIcon}>
-              <Ionicons name="camera-outline" size={18} color={colors.accentPrimaryHover} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.photoTitle}>Foto de perfil</Text>
-              <Text style={styles.photoSub}>
-                Se sincroniza en todos tus dispositivos al iniciar sesión
-              </Text>
-            </View>
-            <Text style={styles.photoLink}>Cambiar ›</Text>
-          </Pressable>
-
-          <Text style={styles.label}>NOMBRE</Text>
-          <TextInput
-            value={firstName}
-            onChangeText={setFirstName}
-            placeholder="Tu nombre"
-            placeholderTextColor="#9A938C"
-            style={styles.input}
-            autoCapitalize="words"
-          />
-
-          <Text style={styles.label}>APELLIDO</Text>
-          <TextInput
-            value={lastName}
-            onChangeText={setLastName}
-            placeholder="Opcional"
-            placeholderTextColor="#9A938C"
-            style={styles.input}
-            autoCapitalize="words"
-          />
-
-          {!profile.isGuest && profile.email ? (
-            <View style={styles.emailBox}>
-              <Ionicons name="mail-outline" size={16} color={colors.textSecondary} />
-              <Text style={styles.emailText} numberOfLines={1}>
-                {profile.email}
-              </Text>
-            </View>
-          ) : (
-            <Pressable
-              style={styles.syncCard}
-              onPress={() => {
-                onClose();
-                onGoSignIn();
-              }}
-            >
+          <ScrollView
+            style={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Pressable style={styles.photoRow} onPress={onPickAvatar}>
+              <View style={styles.photoIcon}>
+                <Ionicons name="camera-outline" size={18} color={colors.accentPrimaryHover} />
+              </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.syncTitle}>Guarda tu clóset en la nube</Text>
-                <Text style={styles.syncSub}>
-                  Inicia sesión para conservar tus prendas y tu foto en cualquier dispositivo.
+                <Text style={styles.photoTitle}>Foto de perfil</Text>
+                <Text style={styles.photoSub}>
+                  Se sincroniza en todos tus dispositivos al iniciar sesión
                 </Text>
               </View>
-              <Text style={styles.syncAction}>Entrar ›</Text>
+              <Text style={styles.photoLink}>Cambiar ›</Text>
             </Pressable>
-          )}
+
+            <Text style={styles.label}>NOMBRE</Text>
+            <TextInput
+              value={firstName}
+              onChangeText={setFirstName}
+              placeholder="Tu nombre"
+              placeholderTextColor="#9A938C"
+              style={styles.input}
+              autoCapitalize="words"
+            />
+
+            <Text style={styles.label}>APELLIDO</Text>
+            <TextInput
+              value={lastName}
+              onChangeText={setLastName}
+              placeholder="Opcional"
+              placeholderTextColor="#9A938C"
+              style={styles.input}
+              autoCapitalize="words"
+            />
+
+            {!profile.isGuest ? (
+              <View style={styles.emailSection}>
+                <Text style={styles.label}>CORREO ELECTRÓNICO</Text>
+                <TextInput
+                  value={email}
+                  onChangeText={(t) => {
+                    setEmail(t);
+                    if (errorMsg) setErrorMsg(null);
+                  }}
+                  placeholder="tu@correo.com"
+                  placeholderTextColor="#9A938C"
+                  style={styles.input}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Text style={styles.emailHint}>
+                  Si cambias tu correo, te enviaremos un enlace de confirmación para proteger tu cuenta.
+                </Text>
+              </View>
+            ) : (
+              <Pressable
+                style={styles.syncCard}
+                onPress={() => {
+                  onClose();
+                  onGoSignIn();
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.syncTitle}>Guarda tu clóset en la nube</Text>
+                  <Text style={styles.syncSub}>
+                    Inicia sesión para conservar tus prendas, tu foto y activar tu enlace público.
+                  </Text>
+                </View>
+                <Text style={styles.syncAction}>Entrar ›</Text>
+              </Pressable>
+            )}
+
+            {errorMsg ? (
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            ) : null}
+          </ScrollView>
 
           <Pressable
             style={({ pressed }) => [
@@ -181,6 +227,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(24, 24, 26, 0.42)',
   },
   sheet: {
+    maxHeight: '88%',
     backgroundColor: colors.bgCanvas,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -217,6 +264,9 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  scroll: {
+    maxHeight: 420,
   },
   photoRow: {
     flexDirection: 'row',
@@ -271,21 +321,16 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     marginBottom: 12,
   },
-  emailBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.bgSurface,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 14,
+  emailSection: {
+    marginBottom: 4,
   },
-  emailText: {
-    fontFamily: fonts.uiMedium,
-    fontSize: 13,
+  emailHint: {
+    fontFamily: fonts.ui,
+    fontSize: 11.5,
+    lineHeight: 16,
     color: colors.textSecondary,
-    flex: 1,
+    marginTop: -6,
+    marginBottom: 12,
   },
   syncCard: {
     flexDirection: 'row',
@@ -314,7 +359,14 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: colors.accentPrimaryHover,
   },
+  errorText: {
+    fontFamily: fonts.uiMedium,
+    fontSize: 12,
+    color: colors.error,
+    marginBottom: 10,
+  },
   saveBtn: {
+    marginTop: 6,
     minHeight: 48,
     borderRadius: radii.pill,
     backgroundColor: colors.textPrimary,

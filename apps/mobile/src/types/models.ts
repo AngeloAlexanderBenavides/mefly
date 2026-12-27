@@ -136,8 +136,46 @@ export interface Profile {
   referralSource?: string;
   onboardingCompleted: boolean;
   reminderEnabled: boolean;
+  reminderTime?: string;
   isGuest: boolean;
   avatarUrl?: string | null;
   avatarPath?: string | null;
   isPublicProfile?: boolean;
+  publicSlug?: string;
+}
+
+export interface PublicProfileItem {
+  id: string;
+  name: string;
+  slot: GarmentSlot;
+  svg_key: string;
+  color: string;
+  color_hex: string;
+  image_url?: string | null;
+}
+
+export interface PublicProfileOutfit {
+  id: string;
+  title: string;
+  style_label: string;
+  items: PublicProfileItem[];
+}
+
+export interface PublicProfileData {
+  found: boolean;
+  is_public: boolean;
+  display_name: string;
+  first_name?: string;
+  public_slug: string;
+  archetype?: string;
+  occupation?: string | null;
+  city_name?: string;
+  country?: string;
+  avatar_url?: string | null;
+  stats?: {
+    garments: number;
+    outfits: number;
+    ootd_days: number;
+  };
+  outfits?: PublicProfileOutfit[];
 }

@@ -204,8 +204,11 @@ interface AppContextValue {
     country?: string;
     city?: CityPreset;
     isPublicProfile?: boolean;
+    reminderTime?: string;
+    reminderEnabled?: boolean;
   }) => Promise<void>;
   updateProfileAvatar: (uri: string, base64?: string | null) => Promise<void>;
+  updateAccountEmail: (newEmail: string) => Promise<{ error?: string }>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -370,10 +373,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
         onboardingCompleted: Boolean(profRow?.onboarding_completed),
         reminderEnabled: Boolean(profRow?.reminder_enabled ?? true),
+        reminderTime:
+          typeof profRow?.reminder_time === 'string' && profRow.reminder_time
+            ? profRow.reminder_time
+            : '07:30',
         isGuest: false,
         avatarPath,
         avatarUrl,
         isPublicProfile: profRow?.is_public_profile ?? true,
+        publicSlug:
+          typeof profRow?.public_slug === 'string' && profRow.public_slug
+            ? profRow.public_slug
+            : undefined,
       };
       setProfile(loadedProfile);
 
@@ -1491,6 +1502,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       country?: string;
       city?: CityPreset;
       isPublicProfile?: boolean;
+      reminderTime?: string;
+      reminderEnabled?: boolean;
     }) => {
       if (!profile) return;
       const nextFirst =
@@ -1519,6 +1532,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           patch.isPublicProfile !== undefined
             ? patch.isPublicProfile
             : (profile.isPublicProfile ?? true),
+        reminderTime: patch.reminderTime ?? profile.reminderTime ?? '07:30',
+        reminderEnabled:
+          patch.reminderEnabled !== undefined
+            ? patch.reminderEnabled
+            : profile.reminderEnabled,
       };
       setProfile(updated);
       if (patch.archetype && patch.archetype !== profile.archetype) {
@@ -1547,6 +1565,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (patch.isPublicProfile !== undefined) {
           dbPatch.is_public_profile = patch.isPublicProfile;
         }
+        if (patch.reminderTime !== undefined) {
+          dbPatch.reminder_time = patch.reminderTime;
+        }
+        if (patch.reminderEnabled !== undefined) {
+          dbPatch.reminder_enabled = patch.reminderEnabled;
+        }
         await supabase.from('profiles').update(dbPatch).eq('id', profile.id);
       }
 
@@ -1554,6 +1578,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const w = await fetchWeather(patch.city);
         setWeather(w);
         showMessage(`Ciudad actualizada: ${patch.city.name} (${w.current.temp_c}°C)`);
+      } else if (patch.reminderTime !== undefined) {
+        showMessage(`Recordatorio guardado a las ${patch.reminderTime}`);
       } else if (patch.archetype !== undefined || patch.occupation !== undefined) {
         showMessage('Estilo y rutina actualizados');
       } else if (patch.isPublicProfile !== undefined) {
@@ -1565,6 +1591,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else {
         showMessage('Cambios guardados');
       }
+    },
+    [profile, showMessage]
+  );
+
+  const updateAccountEmail = useCallback(
+    async (newEmail: string): Promise<{ error?: string }> => {
+      if (!profile || profile.isGuest || !supabase) {
+        return { error: 'Inicia sesión para editar tu correo.' };
+      }
+      const trimmed = newEmail.trim().toLowerCase();
+      if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+        return { error: 'Ingresa un correo electrónico válido.' };
+      }
+      if (trimmed === (profile.email || '').trim().toLowerCase()) {
+        return {};
+      }
+      const { error } = await supabase.auth.updateUser({ email: trimmed });
+      if (error) {
+        return {
+          error:
+            error.message ||
+            'No pudimos actualizar el correo. Intenta con otro.',
+        };
+      }
+      showMessage('Revisa tu correo para confirmar el cambio');
+      return {};
     },
     [profile, showMessage]
   );
@@ -1643,13 +1695,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshWeather,
     updateProfileIdentity,
     updateProfileAvatar,
+    updateAccountEmail,
   }), [
     ready, profile, garments, outfits, wearLogs, loggedDays, equipped, lockedSlots, mood, weather, statusMessage,
     clearStatusMessage, showMessage, signIn, signInWithGoogle, signUp, signOut, continueAsGuest, completeOnboarding,
     applyMood, stepLane, equipGarment, toggleAccessory, toggleLock, shuffleRecommendation,
     saveTodayOutfit, toggleFavoriteOutfit, tryOutfitOnAvatar, assignOutfitToDay, toggleDayLogged,
     addGarmentsFromPhoto, updateGarment, logGarmentWear, deleteGarment, toggleFavoriteGarment, updateCity, toggleReminder, refreshWeather,
-    updateProfileIdentity, updateProfileAvatar,
+    updateProfileIdentity, updateProfileAvatar, updateAccountEmail,
   ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

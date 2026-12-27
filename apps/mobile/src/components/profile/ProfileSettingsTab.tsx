@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '../../theme/tokens';
 import type { Profile } from '../../types/models';
+import { formatReminderTime } from './EditReminderTimeSheet';
 
 interface EditorialSwitchProps {
   value: boolean;
@@ -32,6 +33,7 @@ interface ProfileSettingsTabProps {
   profile: Profile;
   onEditStyleRoutine: () => void;
   onEditCity: () => void;
+  onEditReminderTime: () => void;
   onToggleReminder: () => void;
   onTogglePublicProfile: () => void;
   onEditAccount: () => void;
@@ -45,6 +47,7 @@ export function ProfileSettingsTab({
   profile,
   onEditStyleRoutine,
   onEditCity,
+  onEditReminderTime,
   onToggleReminder,
   onTogglePublicProfile,
   onEditAccount,
@@ -54,6 +57,7 @@ export function ProfileSettingsTab({
   onSignOut,
 }: ProfileSettingsTabProps) {
   const isPublic = profile.isPublicProfile !== false;
+  const formattedTime = formatReminderTime(profile.reminderTime);
 
   return (
     <View style={styles.root}>
@@ -86,10 +90,17 @@ export function ProfileSettingsTab({
           </Pressable>
 
           <View style={[styles.row, styles.rowLast]}>
-            <View style={{ flex: 1, paddingRight: 10 }}>
+            <Pressable
+              style={{ flex: 1, paddingRight: 10 }}
+              onPress={onEditReminderTime}
+              accessibilityRole="button"
+              accessibilityLabel="Cambiar hora del recordatorio"
+            >
               <Text style={styles.rowTitle}>Recordatorio de mañana</Text>
-              <Text style={styles.rowDesc}>Sugerencia diaria a las 7:30 AM</Text>
-            </View>
+              <Text style={styles.rowDesc}>
+                {`Sugerencia diaria a las ${formattedTime} · Toca para cambiar ›`}
+              </Text>
+            </Pressable>
             <EditorialSwitch
               value={Boolean(profile.reminderEnabled)}
               onToggle={onToggleReminder}

@@ -16,6 +16,8 @@ import { FlatlayCollage } from '../FlatlayCollage';
 import { colors, fonts, radii } from '../../theme/tokens';
 import type { Garment, Outfit, Profile } from '../../types/models';
 
+const WEB_ORIGIN = 'https://mefly-two.vercel.app';
+
 interface ProfileShareModalProps {
   visible: boolean;
   profile: Profile;
@@ -24,7 +26,9 @@ interface ProfileShareModalProps {
   garmentCount: number;
   outfitCount: number;
   onClose: () => void;
+  onOpenPublicPreview: (slug: string) => void;
   onOpenStoryStudio: () => void;
+  onGoSignIn: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -36,7 +40,9 @@ export function ProfileShareModal({
   garmentCount,
   outfitCount,
   onClose,
+  onOpenPublicPreview,
   onOpenStoryStudio,
+  onGoSignIn,
   onNotify,
 }: ProfileShareModalProps) {
   const insets = useSafeAreaInsets();
@@ -45,19 +51,14 @@ export function ProfileShareModal({
   const firstName =
     (profile.firstName || profile.displayName || '').trim().split(/\s+/)[0] ||
     'Invitada';
+  const isGuest = Boolean(profile.isGuest);
   const isGuestName = firstName.toLowerCase() === 'invitada';
   const displayName = isGuestName
     ? 'Mi estilo'
     : (profile.firstName || profile.displayName).trim();
 
-  const slug = !isGuestName
-    ? firstName
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]/g, '')
-        .slice(0, 18)
-    : 'mefly';
+  const slug = profile.publicSlug || '';
+  const profileUrl = slug ? `${WEB_ORIGIN}/u/${slug}` : WEB_ORIGIN;
 
   const webBlurStyle =
     Platform.OS === 'web'
@@ -75,7 +76,12 @@ export function ProfileShareModal({
       : undefined;
 
   const handleCopyLink = async () => {
-    const shareText = `Mira mi perfil de estilo en me Fly (${profile.archetype} · ${garmentCount} prendas): https://mefly-two.vercel.app`;
+    if (isGuest || !slug) {
+      onClose();
+      onGoSignIn();
+      return;
+    }
+    const shareText = profileUrl;
     try {
       if (
         Platform.OS === 'web' &&
@@ -87,7 +93,7 @@ export function ProfileShareModal({
         await Share.share({ message: shareText });
       }
       setCopied(true);
-      onNotify('Enlace copiado');
+      onNotify('Enlace de tu perfil copiado');
       setTimeout(() => setCopied(false), 1600);
     } catch {
       onNotify('Listo para compartir');
@@ -132,7 +138,7 @@ export function ProfileShareModal({
                 {displayName}
               </Text>
               <Text style={styles.cardMeta} numberOfLines={1}>
-                {`@${slug}.estilo · ${profile.city.name}`}
+                {slug ? `@${slug} · ${profile.city.name}` : profile.city.name}
               </Text>
               <Text style={styles.cardStats}>
                 {`${garmentCount} prendas · ${outfitCount} outfits`}
@@ -160,6 +166,32 @@ export function ProfileShareModal({
             </View>
           </View>
 
+          {!isGuest && slug ? (
+            <>
+              <View style={styles.linkRow}>
+                <Ionicons name="link-outline" size={14} color={colors.textSecondary} />
+                <Text style={styles.linkText} numberOfLines={1}>
+                  {profileUrl.replace('https://', '')}
+                </Text>
+                <Pressable onPress={() => onOpenPublicPreview(slug)} hitSlop={8}>
+                  <Text style={styles.previewLink}>Ver ›</Text>
+                </Pressable>
+              </View>
+
+              {profile.isPublicProfile === false && (
+                <Text style={styles.privateWarn}>
+                  Tu perfil está en privado: quienes abran este enlace verán un aviso de privacidad hasta que lo actives.
+                </Text>
+              )}
+            </>
+          ) : (
+            <View style={styles.guestNotice}>
+              <Text style={styles.guestText}>
+                Inicia sesión para activar tu enlace público único (/u/tu-nombre) y mostrar tus looks.
+              </Text>
+            </View>
+          )}
+
           <View style={styles.actions}>
             <Pressable
               style={({ pressed }) => [
@@ -169,7 +201,11 @@ export function ProfileShareModal({
               onPress={() => void handleCopyLink()}
             >
               <Text style={styles.btnSecondaryText}>
-                {copied ? '¡Enlace copiado!' : 'Copiar enlace'}
+                {isGuest || !slug
+                  ? 'Activar enlace'
+                  : copied
+                    ? '¡Enlace copiado!'
+                    : 'Copiar enlace'}
               </Text>
             </Pressable>
             <Pressable
@@ -233,7 +269,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   cardOverline: {
     fontFamily: fonts.uiBold,
@@ -275,6 +311,50 @@ const styles = StyleSheet.create({
   initialFallback: {
     fontFamily: fonts.editorial,
     fontSize: 28,
+    color: colors.textPrimary,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: colors.surfacePure,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 10,
+  },
+  linkText: {
+    flex: 1,
+    fontFamily: fonts.uiMedium,
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  previewLink: {
+    fontFamily: fonts.uiBold,
+    fontSize: 12,
+    color: colors.accentPrimaryHover,
+  },
+  privateWarn: {
+    fontFamily: fonts.ui,
+    fontSize: 11,
+    lineHeight: 15,
+    color: colors.accentPrimaryHover,
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+  guestNotice: {
+    backgroundColor: '#F3E5E1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
+  },
+  guestText: {
+    fontFamily: fonts.uiMedium,
+    fontSize: 11.5,
+    lineHeight: 16,
     color: colors.textPrimary,
   },
   actions: {

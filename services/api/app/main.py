@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import analytics, avatar, photos, recommendations, weather
+from app.routers import analytics, avatar, photos, profiles, recommendations, weather
 
 app = FastAPI(
     title=settings.app_name,
@@ -25,6 +25,7 @@ app.include_router(photos.router, prefix="/api")
 app.include_router(avatar.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
 app.include_router(analytics.activity_router, prefix="/api")
+app.include_router(profiles.router, prefix="/api")
 
 
 @app.get("/health")

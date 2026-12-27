@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -10,40 +11,27 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  LEGAL_LAST_UPDATED,
+  PRIVACY_SECTIONS,
+  TERMS_SECTIONS,
+} from '../../lib/legalContent';
 import { colors, fonts, radii } from '../../theme/tokens';
+
+type LegalTab = 'terms' | 'privacy';
 
 interface PrivacyTermsSheetProps {
   visible: boolean;
   onClose: () => void;
 }
 
-const PILLARS: ReadonlyArray<{
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  body: string;
-}> = [
-  {
-    icon: 'shield-checkmark-outline',
-    title: 'Tu foto original nunca se guarda',
-    body: 'Cuando subes un look para extraer tu ropa, solo conservamos los recortes individuales sin fondo. La foto original se descarta tras el proceso.',
-  },
-  {
-    icon: 'lock-closed-outline',
-    title: 'Almacenamiento privado por cuenta',
-    body: 'Tu foto de perfil y tus prendas recortadas se guardan en un espacio privado vinculado únicamente a tu cuenta para que puedas acceder desde cualquier dispositivo.',
-  },
-  {
-    icon: 'eye-outline',
-    title: 'Control total sobre tu visibilidad',
-    body: 'Puedes activar o desactivar tu perfil público en cualquier momento desde Configuración y eliminar prendas cuando quieras.',
-  },
-];
-
 export function PrivacyTermsSheet({
   visible,
   onClose,
 }: PrivacyTermsSheetProps) {
   const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState<LegalTab>('terms');
+
   const webBlurStyle =
     Platform.OS === 'web'
       ? ({
@@ -51,6 +39,8 @@ export function PrivacyTermsSheet({
           WebkitBackdropFilter: 'blur(6px)',
         } as unknown as ViewStyle)
       : undefined;
+
+  const clauses = tab === 'terms' ? TERMS_SECTIONS : PRIVACY_SECTIONS;
 
   return (
     <Modal
@@ -69,12 +59,16 @@ export function PrivacyTermsSheet({
         <View
           style={[
             styles.sheet,
-            { paddingBottom: Math.max(22, insets.bottom + 14) },
+            { paddingBottom: Math.max(20, insets.bottom + 12) },
           ]}
         >
           <View style={styles.handle} />
+
           <View style={styles.head}>
-            <Text style={styles.title}>Privacidad y datos</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.overline}>DOCUMENTO LEGAL</Text>
+              <Text style={styles.title}>Términos y privacidad</Text>
+            </View>
             <Pressable
               style={styles.closeBtn}
               onPress={onClose}
@@ -84,23 +78,62 @@ export function PrivacyTermsSheet({
             </Pressable>
           </View>
 
-          <View style={styles.list}>
-            {PILLARS.map((item) => (
-              <View key={item.title} style={styles.item}>
-                <View style={styles.iconBox}>
-                  <Ionicons
-                    name={item.icon}
-                    size={18}
-                    color={colors.accentPrimaryHover}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.itemTitle}>{item.title}</Text>
-                  <Text style={styles.itemBody}>{item.body}</Text>
-                </View>
+          <View style={styles.segmented} accessibilityRole="tablist">
+            <Pressable
+              style={[styles.segBtn, tab === 'terms' && styles.segBtnActive]}
+              onPress={() => setTab('terms')}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === 'terms' }}
+            >
+              <Text
+                style={[
+                  styles.segText,
+                  tab === 'terms' && styles.segTextActive,
+                ]}
+              >
+                Términos y Condiciones
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.segBtn, tab === 'privacy' && styles.segBtnActive]}
+              onPress={() => setTab('privacy')}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === 'privacy' }}
+            >
+              <Text
+                style={[
+                  styles.segText,
+                  tab === 'privacy' && styles.segTextActive,
+                ]}
+              >
+                Política de Privacidad
+              </Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.updatedText}>
+            {`Última actualización: ${LEGAL_LAST_UPDATED} · ${clauses.length} cláusulas`}
+          </Text>
+
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator
+          >
+            {clauses.map((clause) => (
+              <View key={`${tab}-${clause.num}`} style={styles.clauseCard}>
+                <Text style={styles.clauseTitle}>
+                  {`${clause.num}. ${clause.title}`}
+                </Text>
+                {clause.paragraphs.map((p, idx) => (
+                  <Text key={`${clause.num}-${idx}`} style={styles.clauseBody}>
+                    {p}
+                  </Text>
+                ))}
               </View>
             ))}
-          </View>
+          </ScrollView>
 
           <Pressable style={styles.cta} onPress={onClose}>
             <Text style={styles.ctaText}>Entendido</Text>
@@ -118,9 +151,10 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(24, 24, 26, 0.42)',
+    backgroundColor: 'rgba(24, 24, 26, 0.45)',
   },
   sheet: {
+    height: '90%',
     backgroundColor: colors.bgCanvas,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -141,58 +175,97 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 12,
+    gap: 10,
+  },
+  overline: {
+    fontFamily: fonts.uiBold,
+    fontSize: 9.5,
+    letterSpacing: 1.5,
+    color: colors.accentPrimaryHover,
   },
   title: {
     fontFamily: fonts.editorial,
     fontSize: 23,
     color: colors.textPrimary,
+    marginTop: 1,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: colors.surfacePure,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  list: {
-    gap: 10,
-    marginBottom: 16,
-  },
-  item: {
+  segmented: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    backgroundColor: colors.bgSurface,
+    borderRadius: radii.pill,
+    padding: 4,
+    marginBottom: 8,
+  },
+  segBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+  },
+  segBtnActive: {
+    backgroundColor: colors.surfacePure,
+    shadowColor: '#18181A',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  segText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 11.5,
+    color: colors.textSecondary,
+  },
+  segTextActive: {
+    color: colors.textPrimary,
+  },
+  updatedText: {
+    fontFamily: fonts.uiMedium,
+    fontSize: 11,
+    color: colors.textSecondary,
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    gap: 10,
+    paddingBottom: 16,
+  },
+  clauseCard: {
     backgroundColor: colors.surfacePure,
     borderWidth: 1,
     borderColor: 'rgba(216, 204, 188, 0.72)',
     borderRadius: 16,
-    padding: 13,
+    padding: 14,
+    gap: 7,
   },
-  iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F3E5E1',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  itemTitle: {
-    fontFamily: fonts.uiSemiBold,
-    fontSize: 13.5,
+  clauseTitle: {
+    fontFamily: fonts.editorial,
+    fontSize: 16.5,
     color: colors.textPrimary,
-    marginBottom: 2,
+    lineHeight: 21,
   },
-  itemBody: {
+  clauseBody: {
     fontFamily: fonts.ui,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 12.5,
+    lineHeight: 19,
     color: colors.textSecondary,
   },
   cta: {
+    marginTop: 12,
     minHeight: 48,
     borderRadius: radii.pill,
     backgroundColor: colors.textPrimary,

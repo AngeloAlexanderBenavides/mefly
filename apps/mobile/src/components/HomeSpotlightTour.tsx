@@ -21,6 +21,7 @@ const HOME_TOUR_STATE_KEY = 'me_fly_home_tour_state_v2';
 export type HomeTourState =
   | { status: 'unstarted' }
   | { status: 'active'; step: number }
+  | { status: 'replay'; step: number }
   | { status: 'awaiting_upload'; photoCountBefore: number }
   | { status: 'awaiting_share' }
   | { status: 'done' };
@@ -54,8 +55,8 @@ export async function readHomeTourState(): Promise<HomeTourState> {
     try {
       const parsed = JSON.parse(raw) as HomeTourState;
       if (parsed && typeof parsed.status === 'string') {
-        if (parsed.status === 'active' && typeof parsed.step === 'number') {
-          return { status: 'active', step: Math.max(0, Math.min(2, parsed.step)) };
+        if ((parsed.status === 'active' || parsed.status === 'replay') && typeof parsed.step === 'number') {
+          return { status: parsed.status, step: Math.max(0, Math.min(2, parsed.step)) };
         }
         if (parsed.status === 'awaiting_upload' && typeof parsed.photoCountBefore === 'number') {
           return { status: 'awaiting_upload', photoCountBefore: parsed.photoCountBefore };

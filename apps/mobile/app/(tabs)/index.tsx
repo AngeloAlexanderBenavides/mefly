@@ -151,6 +151,15 @@ export default function HomeScreen() {
       void readHomeTourState().then((state) => {
         if (!active) return;
 
+        if (state.status === 'replay') {
+          void writeHomeTourState({ status: 'active', step: state.step });
+          setStepFeedback(null);
+          timer = setTimeout(() => {
+            if (active) openTour(state.step);
+          }, 220);
+          return;
+        }
+
         if (state.status === 'awaiting_upload') {
           if (realPhotoCountRef.current > state.photoCountBefore) {
             void writeHomeTourState({ status: 'active', step: 1 });
