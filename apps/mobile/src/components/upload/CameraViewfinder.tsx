@@ -4,9 +4,11 @@ import React, {
   useEffect,
   useImperativeHandle,
   useRef,
+  useState,
 } from 'react';
-import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { IS_WEB } from '../../lib/platform';
 import { colors, fonts, radii } from '../../theme/tokens';
 
 export type CameraStartResult = 'live' | 'denied' | 'unsupported';
@@ -15,6 +17,20 @@ export interface CameraViewfinderHandle {
   startCamera: (facing?: 'environment' | 'user') => Promise<CameraStartResult>;
   stopCamera: () => void;
   captureFrame: () => string | null;
+}
+
+interface ZoomRange {
+  min: number;
+  max: number;
+  step: number;
+}
+
+interface ZoomCapabilities extends MediaTrackCapabilities {
+  zoom?: {
+    min?: number;
+    max?: number;
+    step?: number;
+  };
 }
 
 interface CameraViewfinderProps {
@@ -26,6 +42,24 @@ interface CameraViewfinderProps {
   hideSilhouette?: boolean;
 }
 
+function buildBaseVideoConstraints(facing: 'environment' | 'user'): MediaTrackConstraints {
+  const isPortrait =
+    typeof window !== 'undefined' && window.innerHeight >= window.innerWidth;
+  return {
+    facingMode: { ideal: facing },
+    aspectRatio: { ideal: isPortrait ? 3 / 4 : 4 / 3 },
+    width: { ideal: isPortrait ? 1080 : 1440 },
+    height: { ideal: isPortrait ? 1440 : 1080 },
+  };
+}
+
+function formatZoomLabel(value: number): string {
+  if (value < 0.95) {
+    return `${Math.round(value * 10) / 10}×`;
+  }
+  return `${Math.round(value)}×`;
+}
+
 export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfinderProps>(
   function CameraViewfinder(
     { mode, facingMode, isLive, capturedUri, guideLabel, hideSilhouette = false },
@@ -33,6 +67,8 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
   ) {
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
+    const [zoomRange, setZoomRange] = useState<ZoomRange | null>(null);
+    const [activeZoom, setActiveZoom] = useState<number>(1);
 
     const stopCamera = useCallback(() => {
       if (streamRef.current) {
@@ -52,11 +88,12 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
           // Ignore video teardown errors
         }
       }
+      setZoomRange(null);
     }, []);
 
     const startCamera = useCallback(
       async (facing: 'environment' | 'user' = facingMode): Promise<CameraStartResult> => {
-        if (Platform.OS !== 'web') return 'unsupported';
+        if (!IS_WEB) return 'unsupported';
         if (
           typeof navigator === 'undefined' ||
           !navigator.mediaDevices ||
@@ -66,15 +103,83 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
         }
         try {
           stopCamera();
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: { ideal: facing },
-              width: { ideal: 1280 },
-              height: { ideal: 1920 },
-            },
+          const baseConstraints = buildBaseVideoConstraints(facing);
+          let stream = await navigator.mediaDevices.getUserMedia({
+            video: baseConstraints,
             audio: false,
           });
+
+          // Avoid telephoto/macro lenses on multi-camera Android/iOS devices when using rear camera
+          let videoTrack = stream.getVideoTracks()[0];
+          if (
+            facing === 'environment' &&
+            videoTrack &&
+            /tele|macro/i.test(videoTrack.label || '') &&
+            typeof navigator.mediaDevices.enumerateDevices === 'function'
+          ) {
+            try {
+              const devices = await navigator.mediaDevices.enumerateDevices();
+              const rearCandidates = devices.filter(
+                (d) =>
+                  d.kind === 'videoinput' &&
+                  d.deviceId &&
+                  !/tele|macro|front|user|selfie/i.test(d.label || '') &&
+                  /back|rear|environment|wide|camera\s*0/i.test(d.label || '')
+              );
+              const preferred =
+                rearCandidates.find((d) => /wide|0/i.test(d.label || '')) ?? rearCandidates[0];
+              if (preferred && preferred.deviceId !== videoTrack.getSettings?.().deviceId) {
+                const { facingMode: _ignoredFacing, ...restConstraints } = baseConstraints;
+                const altStream = await navigator.mediaDevices.getUserMedia({
+                  video: {
+                    ...restConstraints,
+                    deviceId: { exact: preferred.deviceId },
+                  },
+                  audio: false,
+                });
+                stream.getTracks().forEach((t) => {
+                  try {
+                    t.stop();
+                  } catch {
+                    // Ignore teardown errors
+                  }
+                });
+                stream = altStream;
+                videoTrack = stream.getVideoTracks()[0];
+              }
+            } catch {
+              // Keep the initial working stream if switching lens fails
+            }
+          }
+
           streamRef.current = stream;
+
+          // Reset hardware zoom to 1x wide (or sensor minimum if > 1x) when supported
+          if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
+            try {
+              const caps = videoTrack.getCapabilities() as ZoomCapabilities;
+              const min = caps.zoom?.min;
+              const max = caps.zoom?.max;
+              const step = caps.zoom?.step ?? 0.1;
+              if (typeof min === 'number' && typeof max === 'number' && max > min) {
+                const defaultZoom = Math.max(min, Math.min(1, max));
+                setZoomRange({ min, max, step });
+                setActiveZoom(defaultZoom);
+                await videoTrack
+                  .applyConstraints({
+                    advanced: [{ zoom: defaultZoom } as MediaTrackConstraintSet],
+                  })
+                  .catch(() => {});
+              } else {
+                setZoomRange(null);
+              }
+            } catch {
+              setZoomRange(null);
+            }
+          } else {
+            setZoomRange(null);
+          }
+
           const video = videoRef.current;
           if (video) {
             video.srcObject = stream;
@@ -92,8 +197,24 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
       [facingMode, stopCamera]
     );
 
+    const handleSelectZoom = useCallback(
+      (targetZoom: number) => {
+        if (!zoomRange) return;
+        const clamped = Math.max(zoomRange.min, Math.min(zoomRange.max, targetZoom));
+        const videoTrack = streamRef.current?.getVideoTracks()[0];
+        if (!videoTrack) return;
+        setActiveZoom(clamped);
+        void videoTrack
+          .applyConstraints({
+            advanced: [{ zoom: clamped } as MediaTrackConstraintSet],
+          })
+          .catch(() => {});
+      },
+      [zoomRange]
+    );
+
     const captureFrame = useCallback((): string | null => {
-      if (Platform.OS !== 'web') return null;
+      if (!IS_WEB) return null;
       const video = videoRef.current;
       if (!video || !video.videoWidth || !video.videoHeight) return null;
       if (typeof document === 'undefined') return null;
@@ -108,15 +229,20 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
       const canvas = document.createElement('canvas');
       canvas.width = dstW;
       canvas.height = dstH;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return null;
+      try {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
 
-      if (facingMode === 'user') {
-        ctx.translate(dstW, 0);
-        ctx.scale(-1, 1);
+        if (facingMode === 'user') {
+          ctx.translate(dstW, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(video, 0, 0, dstW, dstH);
+        return canvas.toDataURL('image/jpeg', 0.88);
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
       }
-      ctx.drawImage(video, 0, 0, dstW, dstH);
-      return canvas.toDataURL('image/jpeg', 0.88);
     }, [facingMode]);
 
     useImperativeHandle(
@@ -136,11 +262,15 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
     }, [stopCamera]);
 
     const isOutfit = mode === 'outfit';
+    const showZoomToggle =
+      isLive && !capturedUri && zoomRange !== null && zoomRange.min <= 0.85;
+    const ultraWideValue = zoomRange ? zoomRange.min : 0.5;
+    const standardValue = zoomRange ? Math.max(zoomRange.min, Math.min(1, zoomRange.max)) : 1;
 
     return (
       <View style={styles.container}>
-        {/* Full-bleed WebRTC live video stream (Web + iOS Safari compatible) */}
-        {Platform.OS === 'web'
+        {/* Uncropped native 4:3 WebRTC live video stream (Web + iOS Safari compatible) */}
+        {IS_WEB
           ? React.createElement('video', {
               ref: videoRef,
               autoPlay: true,
@@ -152,7 +282,8 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
                 left: 0,
                 width: '100%',
                 height: '100%',
-                objectFit: 'cover',
+                objectFit: 'contain',
+                backgroundColor: '#121214',
                 transform: facingMode === 'user' ? 'scaleX(-1)' : 'none',
                 display: isLive && !capturedUri ? 'block' : 'none',
               },
@@ -182,13 +313,20 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
 
         {/* Captured or gallery-picked photo */}
         {capturedUri ? (
-          <Image source={{ uri: capturedUri }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+          <Image
+            source={{ uri: capturedUri }}
+            style={StyleSheet.absoluteFillObject}
+            resizeMode="contain"
+          />
         ) : null}
 
         {/* Minimalist framing reticle & dashed garment guide */}
         {!capturedUri && (
-          <View style={styles.reticleLayer} pointerEvents="none">
-            <View style={[styles.reticleBox, !isOutfit && styles.reticleBoxSingle]}>
+          <View style={styles.reticleLayer} pointerEvents="box-none">
+            <View
+              style={[styles.reticleBox, !isOutfit && styles.reticleBoxSingle]}
+              pointerEvents="none"
+            >
               <View style={[styles.corner, styles.tl]} />
               <View style={[styles.corner, styles.tr]} />
               <View style={[styles.corner, styles.bl]} />
@@ -224,11 +362,52 @@ export const CameraViewfinder = forwardRef<CameraViewfinderHandle, CameraViewfin
                 ))}
             </View>
 
-            <View style={styles.hintPill}>
+            <View style={styles.hintPill} pointerEvents="none">
               <Text style={styles.hintText}>
                 {guideLabel ?? (isOutfit ? 'Encuadra tu look completo' : 'Centra una sola prenda')}
               </Text>
             </View>
+
+            {showZoomToggle && (
+              <View style={styles.zoomToggle}>
+                <Pressable
+                  style={[
+                    styles.zoomPill,
+                    activeZoom <= ultraWideValue + 0.08 && styles.zoomPillActive,
+                  ]}
+                  onPress={() => handleSelectZoom(ultraWideValue)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Gran angular"
+                >
+                  <Text
+                    style={[
+                      styles.zoomText,
+                      activeZoom <= ultraWideValue + 0.08 && styles.zoomTextActive,
+                    ]}
+                  >
+                    {formatZoomLabel(ultraWideValue)}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[
+                    styles.zoomPill,
+                    activeZoom > ultraWideValue + 0.08 && styles.zoomPillActive,
+                  ]}
+                  onPress={() => handleSelectZoom(standardValue)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Zoom normal"
+                >
+                  <Text
+                    style={[
+                      styles.zoomText,
+                      activeZoom > ultraWideValue + 0.08 && styles.zoomTextActive,
+                    ]}
+                  >
+                    {formatZoomLabel(standardValue)}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
           </View>
         )}
       </View>
@@ -316,5 +495,35 @@ const styles = StyleSheet.create({
     fontFamily: fonts.uiMedium,
     fontSize: 12,
     color: 'rgba(250, 248, 245, 0.9)',
+  },
+  zoomToggle: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    padding: 3,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(18, 18, 20, 0.62)',
+    borderWidth: 1,
+    borderColor: 'rgba(250, 248, 245, 0.18)',
+  },
+  zoomPill: {
+    minWidth: 38,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomPillActive: {
+    backgroundColor: '#FAF8F5',
+  },
+  zoomText: {
+    fontFamily: fonts.uiSemiBold,
+    fontSize: 11.5,
+    color: 'rgba(250, 248, 245, 0.85)',
+  },
+  zoomTextActive: {
+    color: '#18181A',
   },
 });
