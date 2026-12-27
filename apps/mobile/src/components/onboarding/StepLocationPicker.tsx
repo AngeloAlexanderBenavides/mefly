@@ -47,15 +47,15 @@ function resolveWeatherIcon(
 
 function buildFocusTags(weather: WeatherData): string[] {
   if (weather.flags.rain_risk) {
-    return ['Capa impermeable', 'Tejidos secos', 'Calzado cerrado'];
+    return ['Impermeable', 'Tejidos secos', 'Cerrado'];
   }
   if (weather.current.temp_c <= 16) {
-    return ['Capas respirables', 'Blazer o trench', 'Calzado cerrado'];
+    return ['Capas ligeras', 'Abrigo', 'Cerrado'];
   }
   if (weather.current.temp_c >= 25) {
-    return ['Telas frescas', 'Siluetas sueltas', 'Tonos claros'];
+    return ['Telas frescas', 'Corte suelto', 'Tonos claros'];
   }
-  return ['Capas ligeras', 'Cortes versátiles', 'Básicos cómodos'];
+  return ['Capas suaves', 'Versátil', 'Cómodo'];
 }
 
 export function StepLocationPicker({
@@ -196,7 +196,7 @@ export function StepLocationPicker({
 
   const focusTags = weather
     ? buildFocusTags(weather)
-    : ['Capas respirables', 'Blazer o trench', 'Calzado cerrado'];
+    : ['Capas suaves', 'Versátil', 'Cómodo'];
 
   return (
     <View style={styles.root}>
@@ -345,17 +345,23 @@ export function StepLocationPicker({
             </View>
           </View>
 
-          <Text style={styles.atmoStory}>
-            {weather
-              ? `${weather.whisper}. `
-              : 'Cargando el pronóstico de tu ciudad. '}
-            <Text style={styles.atmoStoryEm}>me Fly ajustará tus capas automáticamente.</Text>
-          </Text>
+          <View style={styles.atmoStoryWrap}>
+            <Text style={styles.atmoStory}>
+              {weather
+                ? `${weather.whisper}.`
+                : 'Cargando el pronóstico de tu ciudad.'}
+            </Text>
+            <Text style={styles.atmoStoryEm}>
+              me Fly ajustará tus capas automáticamente.
+            </Text>
+          </View>
 
           <View style={styles.atmoTags}>
             {focusTags.map((tag) => (
               <View key={tag} style={styles.atmoTag}>
-                <Text style={styles.atmoTagText}>{tag}</Text>
+                <Text style={styles.atmoTagText} numberOfLines={1}>
+                  {tag}
+                </Text>
               </View>
             ))}
           </View>
@@ -648,12 +654,20 @@ const styles = StyleSheet.create({
   atmoTempWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
+    backgroundColor: colors.bgSurface,
+    borderRadius: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    flexShrink: 0,
   },
   atmoTemp: {
     fontFamily: fonts.editorial,
-    fontSize: 22,
+    fontSize: 20,
     color: colors.textPrimary,
+  },
+  atmoStoryWrap: {
+    gap: 4,
   },
   atmoStory: {
     fontFamily: fonts.ui,
@@ -663,24 +677,28 @@ const styles = StyleSheet.create({
   },
   atmoStoryEm: {
     fontFamily: fonts.editorialItalic,
-    fontSize: 15,
+    fontSize: 14.5,
+    lineHeight: 20,
     color: colors.accentPrimaryHover,
   },
   atmoTags: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
+    gap: 6,
   },
   atmoTag: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 7,
     borderRadius: radii.pill,
     backgroundColor: colors.bgSurface,
   },
   atmoTagText: {
     fontFamily: fonts.uiSemiBold,
-    fontSize: 11.5,
+    fontSize: 11,
     color: colors.textSecondary,
+    textAlign: 'center',
   },
   cta: {
     backgroundColor: colors.textPrimary,

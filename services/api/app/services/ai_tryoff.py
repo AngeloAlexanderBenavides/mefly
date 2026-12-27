@@ -100,12 +100,12 @@ def _is_light_garment(item: dict[str, Any]) -> bool:
 
 
 def _sample_border_median_rgb(px: Any, w: int, h: int) -> tuple[int, int, int]:
+    """Sample median RGB from top + left + right edges only to avoid bottom floor shadows."""
     samples: list[tuple[int, int, int]] = []
     step_x = max(1, w // 12)
     step_y = max(1, h // 12)
     for x in range(0, w, step_x):
         samples.append(px[x, 0][:3])
-        samples.append(px[x, h - 1][:3])
     for y in range(0, h, step_y):
         samples.append(px[0, y][:3])
         samples.append(px[w - 1, y][:3])
@@ -118,12 +118,16 @@ def _sample_border_median_rgb(px: Any, w: int, h: int) -> tuple[int, int, int]:
     return (rs[mid], gs[mid], bs[mid])
 
 
+def _luminance(rgb: tuple[int, int, int]) -> float:
+    return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+
+
 def remove_studio_backdrop_to_webp_data_url(
     im: Image.Image,
     max_dim: int = 440,
     contrast_backdrop: bool = False,
 ) -> str:
-    """Remove border-connected studio backdrop (#FFFFFF or #9FA6B2) and export compact RGBA WebP."""
+    """Remove studio backdrop (#FFFFFF or #8C9EB0), shadows & enclosed handle holes, exporting RGBA WebP."""
     work = im.convert("RGB")
     if max(work.size) > max_dim:
         work.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
@@ -136,7 +140,7 @@ def remove_studio_backdrop_to_webp_data_url(
     px = work.load()
     bg_rgb = _sample_border_median_rgb(px, w, h)
     bg_is_near_white = (not contrast_backdrop) and min(bg_rgb) > 225
-    tol = 26.0 if not bg_is_near_white else 22.0
+    tol = 32.0 if contrast_backdrop else (26.0 if not bg_is_near_white else 22.0)
     visited = bytearray(w * h)
     q: deque[tuple[int, int]] = deque()
 
@@ -158,6 +162,7 @@ def remove_studio_backdrop_to_webp_data_url(
             visited[idx] = 1
             q.append((x, y))
 
+    # Pass 1: Outer 4-edge flood-fill against sampled backdrop median
     for x in range(w):
         push(x, 0)
         push(x, h - 1)
@@ -175,11 +180,84 @@ def remove_studio_backdrop_to_webp_data_url(
                     visited[idx] = 1
                     q.append((nx, ny))
 
+    # Pass 2 (contrast backdrop): bottom 30% connected flood-fill removing grey floor shadow bands
+    if contrast_backdrop:
+        bottom_start_y = int(h * 0.70)
+
+        def is_shadow_pixel(rgb: tuple[int, int, int]) -> bool:
+            mn, mx = min(rgb), max(rgb)
+            return (mx - mn) < 42 and _luminance(rgb) < 205 and _color_dist(rgb, bg_rgb) <= 58.0
+
+        sq: deque[tuple[int, int]] = deque()
+        # Seed from bottom/side borders in the bottom 30% and pixels adjacent to Pass-1 removed background
+        for y in range(bottom_start_y, h):
+            row = y * w
+            for x in range(w):
+                idx = row + x
+                if visited[idx]:
+                    continue
+                if not is_shadow_pixel(px[x, y]):
+                    continue
+                on_border = y == h - 1 or x == 0 or x == w - 1
+                touches_bg = False
+                if not on_border:
+                    if x > 0 and visited[idx - 1]:
+                        touches_bg = True
+                    elif x + 1 < w and visited[idx + 1]:
+                        touches_bg = True
+                    elif y > 0 and visited[idx - w]:
+                        touches_bg = True
+                    elif y + 1 < h and visited[idx + w]:
+                        touches_bg = True
+                if on_border or touches_bg:
+                    visited[idx] = 1
+                    sq.append((x, y))
+
+        while sq:
+            x, y = sq.popleft()
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < w and bottom_start_y <= ny < h:
+                    idx = ny * w + nx
+                    if not visited[idx] and is_shadow_pixel(px[nx, ny]):
+                        visited[idx] = 1
+                        sq.append((nx, ny))
+
+        # Pass 3 (contrast backdrop): interior connected-component hole punch-out
+        # Removes enclosed handle loops, strap gaps, and collar openings matching the flat slate-grey backdrop
+        def is_hole_pixel(rgb: tuple[int, int, int]) -> bool:
+            mn, mx = min(rgb), max(rgb)
+            return _color_dist(rgb, bg_rgb) <= 40.0 and _luminance(rgb) < 205 and (mx - mn) < 48
+
+        seen_hole = bytearray(w * h)
+        for y in range(1, h - 1):
+            row = y * w
+            for x in range(1, w - 1):
+                start_idx = row + x
+                if visited[start_idx] or seen_hole[start_idx]:
+                    continue
+                if not is_hole_pixel(px[x, y]):
+                    continue
+                comp: list[int] = [start_idx]
+                seen_hole[start_idx] = 1
+                hq: deque[tuple[int, int]] = deque([(x, y)])
+                while hq:
+                    cx, cy = hq.popleft()
+                    for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                        if 0 <= nx < w and 0 <= ny < h:
+                            nidx = ny * w + nx
+                            if not visited[nidx] and not seen_hole[nidx] and is_hole_pixel(px[nx, ny]):
+                                seen_hole[nidx] = 1
+                                comp.append(nidx)
+                                hq.append((nx, ny))
+                if len(comp) >= 12:
+                    for cidx in comp:
+                        visited[cidx] = 1
+
     removed = sum(visited)
     total = w * h
     rgba = work.convert("RGBA")
 
-    if 0.04 * total <= removed <= 0.92 * total:
+    if 0.04 * total <= removed <= 0.94 * total:
         alpha = Image.new("L", (w, h), 255)
         apx = alpha.load()
         for y in range(h):
@@ -189,6 +267,7 @@ def remove_studio_backdrop_to_webp_data_url(
                     apx[x, y] = 0
         alpha = alpha.filter(ImageFilter.GaussianBlur(radius=0.7))
         spx = alpha.load()
+        rpx = rgba.load()
         for y in range(h):
             for x in range(w):
                 v = spx[x, y]
@@ -196,6 +275,14 @@ def remove_studio_backdrop_to_webp_data_url(
                     spx[x, y] = 0
                 elif v > 224:
                     spx[x, y] = 255
+                elif contrast_backdrop:
+                    # Despill semi-transparent fringe pixels towards white so no slate-grey halo remains
+                    r, g, b, _ = rpx[x, y]
+                    blend = max(0.0, min(1.0, (224 - v) / 188.0))
+                    nr = int(round(r + (255 - r) * blend * 0.78))
+                    ng = int(round(g + (255 - g) * blend * 0.78))
+                    nb = int(round(b + (255 - b) * blend * 0.78))
+                    rpx[x, y] = (nr, ng, nb, v)
         rgba.putalpha(alpha)
         bbox = rgba.getbbox()
         if bbox:
@@ -399,9 +486,18 @@ def _build_tryoff_prompt(item: dict[str, Any]) -> str:
         framing = "clean front-facing e-commerce flat-lay product photograph centered with full silhouette visible"
 
     if _is_light_garment(item):
-        bg_clause = "a completely flat uniform solid cool medium-grey #9FA6B2 studio background with zero shadows or gradient"
+        bg_clause = (
+            "a completely flat uniform solid cool slate-grey #8C9EB0 studio background "
+            "floating cleanly centered in mid-air with NO floor, NO table, NO surface, NO drop shadow, "
+            "NO cast shadow, NO horizon line, and the exact same flat #8C9EB0 color visible inside handles, "
+            "straps, collars, and gaps"
+        )
     else:
-        bg_clause = "a completely pure solid #FFFFFF white background"
+        bg_clause = (
+            "a completely pure solid #FFFFFF white background floating cleanly centered in mid-air "
+            "with NO floor, NO table, NO surface, NO drop shadow, NO cast shadow, NO horizon line, "
+            "and pure #FFFFFF visible inside handles, straps, collars, and gaps"
+        )
 
     return (
         f"Extract ONLY the {desc} from the reference photo. "

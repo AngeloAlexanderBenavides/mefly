@@ -124,7 +124,7 @@ export function StepRoutineContext({
                     <Ionicons
                       name={opt.icon}
                       size={18}
-                      color={active ? colors.accentPrimaryHover : colors.textPrimary}
+                      color={active ? '#FFFFFF' : colors.textSecondary}
                     />
                   </View>
                   <View style={[styles.radio, active && styles.radioActive]}>
@@ -133,7 +133,10 @@ export function StepRoutineContext({
                 </View>
 
                 <View>
-                  <Text style={styles.cardTitle} numberOfLines={2}>
+                  <Text
+                    style={[styles.cardTitle, active && styles.cardTitleActive]}
+                    numberOfLines={2}
+                  >
                     {opt.occupation === 'Oficina o empresa' || opt.occupation === 'Eventos y salidas'
                       ? opt.occupation
                       : opt.shortTitle === 'Remoto'
@@ -142,7 +145,10 @@ export function StepRoutineContext({
                           ? 'En casa / diario'
                           : opt.shortTitle}
                   </Text>
-                  <Text style={styles.cardSub} numberOfLines={2}>
+                  <Text
+                    style={[styles.cardSub, active && styles.cardSubActive]}
+                    numberOfLines={2}
+                  >
                     {opt.subtitle}
                   </Text>
                 </View>
@@ -152,10 +158,11 @@ export function StepRoutineContext({
         </View>
 
         <View style={styles.whisperBox}>
-          <Text style={styles.whisperText}>
-            <Text style={styles.whisperBold}>Tu sello diario: </Text>
-            {activePreset.whisper}
-          </Text>
+          <View style={styles.whisperBar} />
+          <View style={styles.whisperContent}>
+            <Text style={styles.whisperLabel}>TU SELLO DIARIO</Text>
+            <Text style={styles.whisperText}>{activePreset.whisper}</Text>
+          </View>
         </View>
       </View>
 
@@ -208,18 +215,24 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '48.2%',
-    minHeight: 118,
+    minHeight: 110,
     backgroundColor: colors.surfacePure,
     borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    borderColor: '#E2D9CC',
     borderRadius: 18,
-    padding: 14,
+    padding: 13,
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
   },
   cardActive: {
-    backgroundColor: colors.accentSoft,
-    borderColor: colors.accentPrimary,
+    backgroundColor: '#F7EAE6',
+    borderWidth: 1.8,
+    borderColor: colors.textPrimary,
+    shadowColor: '#18181A',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 3,
   },
   cardTop: {
     flexDirection: 'row',
@@ -235,14 +248,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconBoxActive: {
-    backgroundColor: colors.surfacePure,
+    backgroundColor: colors.accentPrimary,
   },
   radio: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
     borderWidth: 1.5,
-    borderColor: colors.borderSubtle,
+    borderColor: '#D8CCBC',
     backgroundColor: colors.surfacePure,
     alignItems: 'center',
     justifyContent: 'center',
@@ -253,10 +266,15 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontFamily: fonts.uiSemiBold,
-    fontSize: 13,
-    lineHeight: 16,
+    fontSize: 13.5,
+    lineHeight: 17,
     color: colors.textPrimary,
     marginBottom: 2,
+  },
+  cardTitleActive: {
+    fontFamily: fonts.uiBold,
+    fontSize: 14.5,
+    lineHeight: 18,
   },
   cardSub: {
     fontFamily: fonts.ui,
@@ -264,20 +282,36 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     color: colors.textSecondary,
   },
+  cardSubActive: {
+    color: '#4F4A46',
+  },
   whisperBox: {
-    borderLeftWidth: 2,
-    borderLeftColor: colors.accentPrimary,
-    paddingVertical: 5,
-    paddingLeft: 12,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 11,
+    backgroundColor: colors.bgSurface,
+    borderRadius: 16,
+    padding: 13,
+  },
+  whisperBar: {
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: colors.accentPrimary,
+  },
+  whisperContent: {
+    flex: 1,
+    gap: 3,
+  },
+  whisperLabel: {
+    fontFamily: fonts.uiBold,
+    fontSize: 9.5,
+    letterSpacing: 1.4,
+    color: colors.accentPrimaryHover,
   },
   whisperText: {
     fontFamily: fonts.ui,
     fontSize: 12.5,
     lineHeight: 18,
-    color: colors.textSecondary,
-  },
-  whisperBold: {
-    fontFamily: fonts.uiSemiBold,
     color: colors.textPrimary,
   },
   cta: {
